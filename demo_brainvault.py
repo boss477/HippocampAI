@@ -1,0 +1,267 @@
+"""Zero-infrastructure 30-second demo for HippocampAI BrainVault.
+
+Runs an end-to-end portable memory round-trip:
+1. Evaluates chat statements with the brain_flow remember gate.
+2. Encrypts accepted memories to a BrainVault .enc export (PBKDF2 + Fernet).
+3. Verifies wrong-passphrase rejection.
+4. Restores the vault into a clean target store (offline or live API).
+5. Recalls matching memories with keyword + importance scoring.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from cryptography.fernet import InvalidToken
+
+from brainvault import (
+    DEFAULT_API_BASE,
+    ENV_API_BASE,
+    ENV_VAULT_PASSWORD,
+    decrypt_memories,
+    get_latest_export,
+    should_store_memory,
+    write_encrypted_export,
+)
+
+SAMPLE_TURNS = [
+    {
+        "text": "Keep BrainVault exports encrypted with Fernet on SanDisk USB storage.",
+        "type": "preference",
+        "importance": 8,
+        "tags": ["brainvault", "usb", "encrypt"],
+    },
+    {
+        "text": "What time is the meeting today?",
+        "type": "fact",
+        "importance": 3,
+        "tags": ["ephemeral"],
+    },
+    {
+        "text": "We run Qdrant for hybrid vector search and Redis for short-term chat turns.",
+        "type": "fact",
+        "importance": 9,
+        "tags": ["qdrant", "redis", "architecture"],
+    },
+    {
+        "text": "Local inference uses LM Studio or Ollama qwen models when offline.",
+        "type": "fact",
+        "importance": 7,
+        "tags": ["ollama", "lm studio", "local model"],
+    },
+    {
+        "text": "Did you commit the latest config?",
+        "type": "fact",
+        "importance": 2,
+        "tags": ["question"],
+    },
+    {
+        "text": "Deploy HippocampAI FastAPI backend with BGE-small embeddings on port 8000.",
+        "type": "fact",
+        "importance": 8,
+        "tags": ["backend", "hippocampai"],
+    },
+]
+
+
+def _tokenize(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def local_recall(
+    memories: list[dict[str, Any]],
+    query: str,
+    top_k: int = 3,
+    min_score: float = 0.2,
+) -> list[dict[str, Any]]:
+    """Deterministic lightweight recall used in zero-infra offline demo mode."""
+    query_tokens = _tokenize(query)
+    if not query_tokens:
+        return []
+
+    scored: list[dict[str, Any]] = []
+    for item in memories:
+        mem = item.get("memory", item)
+        text = mem.get("text", "")
+        mem_tokens = _tokenize(text)
+        overlap = len(query_tokens & mem_tokens)
+        if overlap == 0:
+            continue
+        lexical = overlap / max(len(query_tokens), 1)
+        importance_boost = float(mem.get("importance", 5)) / 10.0
+        score = round(0.75 * lexical + 0.25 * importance_boost, 3)
+        if score >= min_score and not text.strip().endswith("?"):
+            scored.append({"memory": mem, "score": score})
+
+    scored.sort(key=lambda x: x["score"], reverse=True)
+    return scored[:top_k]
+
+
+def _remember_live(api_base: str, user_id: str, session_id: str, records: list[dict[str, Any]]) -> int:
+    import requests
+
+    stored = 0
+    for mem in records:
+        payload = {
+            "text": mem["text"],
+            "user_id": mem.get("user_id", user_id),
+            "session_id": mem.get("session_id", session_id),
+            "type": mem.get("type", "fact"),
+            "importance": mem.get("importance", 7),
+            "tags": mem.get("tags", []),
+            "ttl_days": 365,
+        }
+        resp = requests.post(f"{api_base.rstrip('/')}/v1/memories:remember", json=payload, timeout=15)
+        resp.raise_for_status()
+        stored += 1
+    return stored
+
+
+def run_demo(
+    vault_dir: Path,
+    password: str,
+    user_id: str = "demo-user",
+    session_id: str = "portable-session",
+    query: str = "How does BrainVault store Qdrant and USB memories offline?",
+    api_base: str | None = None,
+) -> dict[str, Any]:
+    """Execute the full remember -> encrypt -> reject-bad-key -> restore -> recall cycle."""
+    gated_turns = []
+    accepted_records: list[dict[str, Any]] = []
+
+    for turn in SAMPLE_TURNS:
+        keep = should_store_memory(turn["text"])
+        gated_turns.append({"text": turn["text"], "stored": keep})
+        if keep:
+            accepted_records.append(
+                {
+                    "text": turn["text"],
+                    "user_id": user_id,
+                    "session_id": session_id,
+                    "type": turn["type"],
+                    "importance": turn["importance"],
+                    "tags": turn["tags"],
+                }
+            )
+
+    export_path = write_encrypted_export(accepted_records, password=password, vault_dir=vault_dir)
+    raw_bytes = export_path.read_bytes()
+
+    wrong_key_rejected = False
+    try:
+        decrypt_memories(raw_bytes, password="definitely-wrong-passphrase")
+    except InvalidToken:
+        wrong_key_rejected = True
+
+    latest_path = get_latest_export(vault_dir)
+    restored_records = decrypt_memories(latest_path.read_bytes(), password=password)
+
+    live_restored = 0
+    if api_base:
+        live_restored = _remember_live(api_base, user_id, session_id, restored_records)
+
+    recalled = local_recall(restored_records, query=query, top_k=3)
+
+    return {
+        "user_id": user_id,
+        "session_id": session_id,
+        "gated_turns": gated_turns,
+        "accepted_count": len(accepted_records),
+        "skipped_count": len(SAMPLE_TURNS) - len(accepted_records),
+        "export_path": str(export_path),
+        "export_bytes": len(raw_bytes),
+        "ciphertext_preview": raw_bytes.decode("utf-8")[:56] + "...",
+        "wrong_key_rejected": wrong_key_rejected,
+        "restored_count": len(restored_records),
+        "live_api_restored": live_restored,
+        "query": query,
+        "recalled": recalled,
+    }
+
+
+def _print_report(summary: dict[str, Any]) -> None:
+    print("=" * 68)
+    print("HippocampAI BrainVault - Portable Memory Round-Trip Demo")
+    print("=" * 68)
+    print("\n1) Agentic Remember Gate (brain_flow rules)")
+    for item in summary["gated_turns"]:
+        tag = "STORE" if item["stored"] else "SKIP "
+        print(f"   [{tag}] {item['text']}")
+
+    print(
+        f"\n2) Encrypted Vault Export ({summary['accepted_count']} stored, "
+        f"{summary['skipped_count']} skipped)"
+    )
+    print(f"   Path      : {summary['export_path']}")
+    print(f"   Size      : {summary['export_bytes']} bytes")
+    print(f"   Envelope  : {summary['ciphertext_preview']}")
+
+    print("\n3) Tamper / Wrong-Passphrase Check")
+    status = "PASS (InvalidToken raised)" if summary["wrong_key_rejected"] else "FAIL"
+    print(f"   Wrong key : {status}")
+
+    print(f"\n4) Cross-Device Restore -> Recall ({summary['restored_count']} memories loaded)")
+    if summary["live_api_restored"]:
+        print(f"   Synced to : live HippocampAI API ({summary['live_api_restored']} records)")
+    print(f"   Query     : {summary['query']}")
+    for idx, hit in enumerate(summary["recalled"], start=1):
+        print(f"   #{idx} [score={hit['score']:.3f}] {hit['memory']['text']}")
+    print("")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run a self-contained HippocampAI BrainVault demo.")
+    parser.add_argument(
+        "--vault-dir",
+        type=Path,
+        default=None,
+        help="Target BrainVault directory (defaults to an isolated temp folder; e.g. D:\\BrainVault or /Volumes/SANDISK/BrainVault).",
+    )
+    parser.add_argument(
+        "--password",
+        default=os.getenv(ENV_VAULT_PASSWORD, "demo-passphrase-change-me"),
+        help=f"Vault passphrase (or set {ENV_VAULT_PASSWORD}).",
+    )
+    parser.add_argument(
+        "--query",
+        default="How does BrainVault store Qdrant and USB memories offline?",
+        help="Recall query to run after restoring the vault.",
+    )
+    parser.add_argument(
+        "--api-url",
+        default=os.getenv(ENV_API_BASE),
+        help=f"Optional live HippocampAI FastAPI URL (e.g. {DEFAULT_API_BASE}) to ingest restored memories.",
+    )
+    parser.add_argument("--json", action="store_true", help="Print structured JSON output.")
+    args = parser.parse_args()
+
+    if args.vault_dir is None:
+        with tempfile.TemporaryDirectory(prefix="brainvault-demo-") as tmp_dir:
+            summary = run_demo(
+                vault_dir=Path(tmp_dir),
+                password=args.password,
+                query=args.query,
+                api_base=args.api_url,
+            )
+    else:
+        summary = run_demo(
+            vault_dir=args.vault_dir,
+            password=args.password,
+            query=args.query,
+            api_base=args.api_url,
+        )
+
+    if args.json:
+        print(json.dumps(summary, indent=2))
+    else:
+        _print_report(summary)
+
+
+if __name__ == "__main__":
+    main()

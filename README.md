@@ -67,15 +67,15 @@ These are the hackathon-specific modules we built on top of HippocampAI — the 
 
 | Feature | Description |
 |---------|-------------|
-| **USB memory export** | Pull all user/session memories from the HippocampAI API and write them to a SanDisk USB drive as timestamped `.enc` files |
-| **Fernet encryption** | Password-derived SHA-256 key encryption — memories are never stored in plain text on the drive |
-| **USB memory restore** | Auto-detect the latest export on the drive, decrypt, and re-ingest memories via `memories:remember` |
-| **Standalone decrypt tool** | Inspect or verify encrypted exports offline without running the full stack |
-| **BrainVault folder layout** | Organized `exports/`, `backups/`, and `uploads/` paths mounted into the API container |
+| **USB memory export** | Pull user/session memories from the HippocampAI API (`export_to_usb.py`) and write atomic timestamped `.enc` exports to any USB mount or folder (`--vault-dir` / `BRAINVAULT_DIR`) |
+| **Fernet + PBKDF2 encryption** | `BV1:` salted PBKDF2-HMAC-SHA256 (480,000 iterations) + Fernet authenticated encryption, with transparent read support for legacy SHA-256 hackathon exports |
+| **USB memory restore** | Auto-detect the latest export in the vault, decrypt, and re-ingest memories via `memories:remember` |
+| **Standalone decrypt & 30s demo** | Verify encrypted exports offline (`decrypt_usb_memory.py`) or run the full cycle without Docker/Qdrant via `demo_brainvault.py` |
+| **BrainVault folder layout** | Portable `exports/` layout configurable via `BRAINVAULT_DIR` on Windows, macOS, and Linux |
 
 ```
-HippocampAI API  ──export──▶  Fernet encrypt  ──write──▶  USB (BrainVault/exports/*.enc)
-USB (BrainVault) ──decrypt──▶  JSON memories  ──restore──▶  HippocampAI API
+HippocampAI API / Demo  ──export──▶  PBKDF2 + Fernet (BV1:)  ──atomic write──▶  USB (BrainVault/exports/*.enc)
+USB (BrainVault)        ──decrypt──▶ JSON memories           ──restore──▶       HippocampAI API / Recall
 ```
 
 ### Agentic Chat Pipeline (`brain_flow`)
@@ -287,18 +287,70 @@ Inspired by the **agentic memory** paradigm from the [AI Hippocampus survey](htt
 
 ## Quick Start
 
-### Install
+### 1. Run the 30-second BrainVault demo (zero Docker, Qdrant, or USB required)
 
 ```bash
-pip install "hippocampai[saas]"
+git clone https://github.com/boss477/HippocampAI.git
+cd HippocampAI
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install cryptography requests
+python demo_brainvault.py
 ```
 
-### Store & recall a memory (30 seconds)
+Or try the round-trip directly in your browser on the [interactive project page](https://boss477.github.io/HippocampAI/#demo).
+
+To write the encrypted `.enc` export onto an actual USB drive:
+
+```bash
+python demo_brainvault.py --vault-dir /Volumes/SANDISK/BrainVault   # macOS/Linux
+python demo_brainvault.py --vault-dir D:\BrainVault                 # Windows
+```
+
+`demo_brainvault.py` runs the `brain_flow` remember gate, writes a `BV1:` salted PBKDF2 + Fernet snapshot, verifies wrong-passphrase rejection (`InvalidToken`), restores the vault into a clean store, and scores a recall query.
+
+### 2. Full HippocampAI Engine + BrainVault stack (local)
+
+> **Note:** `pip install "hippocampai[saas]"` installs only Rex Divakar's upstream `hippocampai` library from PyPI. To run `BrainVault`, `brain_flow.py`, and `chat_ui.py`, install from this cloned repository:
+
+```bash
+docker run -d -p 6333:6333 qdrant/qdrant
+docker run -d -p 6379:6379 redis:7
+cp .env.example .env
+pip install -e ".[saas]"
+uvicorn hippocampai.api.app:socket_app --host 0.0.0.0 --port 8000
+```
+
+### 3. Brain Chat UI (Gradio) & USB Vault CLI
+
+```bash
+pip install gradio redis cryptography matplotlib psutil
+# Optional on Windows for PDH drive throughput telemetry: pip install pywin32
+export BRAINVAULT_DIR=/Volumes/SANDISK/BrainVault   # Windows: set BRAINVAULT_DIR=D:\BrainVault
+export BRAINVAULT_PASSWORD="choose-a-strong-passphrase"
+python chat_ui.py
+```
+
+Use any BrainVault CLI tool independently (all paths and credentials accept flags or env vars):
+
+```bash
+python export_to_usb.py --user-id alice --session-id work --vault-dir "$BRAINVAULT_DIR"
+python restore_from_usb.py --vault-dir "$BRAINVAULT_DIR"
+python decrypt_usb_memory.py "$BRAINVAULT_DIR/exports/memory_export_....enc"
+python usb_health.py
+```
+
+### 4. React dashboard & upstream SDK snippet
+
+```bash
+cd frontend && npm install && npm run dev   # http://localhost:5173
+```
+
+If you only need the underlying memory engine SDK against a running Qdrant instance:
 
 ```python
 from hippocampai import MemoryClient
 
-client = MemoryClient()
+client = MemoryClient(qdrant_url="http://localhost:6333")
 
 client.remember(
     "I prefer working remotely on Tuesdays and drink oat milk coffee",
@@ -308,37 +360,6 @@ client.remember(
 
 results = client.recall("work preferences", user_id="alice")
 print(results[0].memory.text)
-```
-
-### Run locally
-
-```bash
-docker run -d -p 6333:6333 qdrant/qdrant
-cp .env.example .env
-pip install -e ".[saas]"
-uvicorn hippocampai.api.app:socket_app --host 0.0.0.0 --port 8000
-```
-
-### React dashboard
-
-```bash
-cd frontend && npm install && npm run dev   # http://localhost:5173
-```
-
-### Brain Chat UI (Gradio — local tooling)
-
-```bash
-pip install gradio redis cryptography matplotlib psutil pywin32
-python chat_ui.py   # launches Brain Chat with USB export + health panel
-```
-
-### Export memory to USB
-
-```bash
-python export_to_usb.py      # encrypts and writes to BrainVault/exports/
-python restore_from_usb.py   # decrypts latest .enc and restores to API
-python decrypt_usb_memory.py # inspect an encrypted export offline
-python usb_health.py         # check USB write speed and drive health
 ```
 
 ---
@@ -409,6 +430,15 @@ Our hackathon solution focused on bridging **explicit** and **agentic** memory �
 - **Multi-agent systems** — shared memory spaces for coordinated agent teams
 - **Knowledge bases** — bulk-import structured content (books, docs) as searchable long-term memory
 - **Customer support bots** — retain interaction history and user-specific details
+
+---
+
+## Where Engineering Feedback & PRs Help Most
+
+- **Cross-platform USB throughput telemetry** — `usb_health.py` currently uses `win32pdh` on Windows; clean `/proc/diskstats` (Linux) and `iostat` (macOS) readers would make thermal/SLC throttling detection cross-platform.
+- **KDF / hardware-key options** — `BV1:` uses salted PBKDF2-HMAC-SHA256 (`480k` iterations) + Fernet; adding Argon2id or age/hardware-key wrapping is welcome.
+- **MCP memory bridge** — exposing restored BrainVault snapshots directly as an MCP server for Claude Desktop / Cursor / Codex workflows.
+- Open an issue or architecture note on [GitHub Issues](https://github.com/boss477/HippocampAI/issues).
 
 ---
 

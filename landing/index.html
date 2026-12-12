@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HippocampAI BrainVault, memory on a USB drive</title>
-<meta name="description" content="BrainVault and an agentic chat pipeline built on Rex Divakar&#39;s HippocampAI memory engine: encrypted memory that lives on a USB drive. First runner-up at the SanDisk Hackathon, Vellore.">
+<meta name="description" content="BrainVault and an agentic chat pipeline built on Rex Divakar&#39;s HippocampAI memory engine: encrypted, portable memory on a USB drive with a 30-second offline demo.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23161822'/%3E%3Crect x='7' y='9' width='18' height='14' fill='none' stroke='%23f7f5eb' stroke-width='2'/%3E%3Crect x='11' y='13' width='10' height='6' fill='%231b7a4b'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,500..800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;1,8..60,400&display=swap" rel="stylesheet">
@@ -19,6 +20,7 @@
     <nav aria-label="Page">
       <ul>
         <li><a href="#contents">What it does</a></li>
+        <li><a href="#demo">Live demo</a></li>
         <li><a href="#vault">The vault</a></li>
         <li><a href="#start">Install</a></li>
         <li><a href="https://github.com/boss477/HippocampAI">GitHub</a></li>
@@ -31,10 +33,10 @@
   <div class="container">
     <h1>Memory that travels on a USB drive</h1>
     <div class="hero__foot cols">
-      <p class="lead">BrainVault adds an encrypted, portable vault to the HippocampAI memory engine.</p>
+      <p class="lead">BrainVault adds an encrypted, cross-machine memory vault to the HippocampAI memory engine—testable in 30 seconds without Docker or a physical drive.</p>
       <div class="actions">
-        <a class="btn" href="https://github.com/boss477/HippocampAI">Read the code</a>
-        <a class="btn btn--line" href="#start">Install with pip</a>
+        <a class="btn" href="#demo">Try live demo</a>
+        <a class="btn btn--line" href="https://github.com/boss477/HippocampAI">Read the code</a>
       </div>
     </div>
   </div>
@@ -45,10 +47,83 @@
   <div class="container">
     <h2 class="heavy">What the team added, and what it builds on</h2>
     <ul class="rows">
-      <li class="cols"><h3>BrainVault</h3><p>Writes every memory to a USB drive as encrypted files, and restores them.</p><small>export_to_usb.py</small></li>
-      <li class="cols"><h3>Agentic chat</h3><p>Redis holds the last 20 turns. The agent decides which statements to keep.</p><small>brain_flow</small></li>
-      <li class="cols"><h3>Recall</h3><p>Hybrid search across vectors and BM25, reranked by a cross-encoder.</p><small>the HippocampAI engine</small></li>
+      <li class="cols"><h3>BrainVault</h3><p>Exports user/session memories atomically into salted PBKDF2 + Fernet <code>BV1:</code> vaults, and restores legacy exports too.</p><small>brainvault.py / export_to_usb.py</small></li>
+      <li class="cols"><h3>Agentic chat</h3><p>Redis holds the last 20 turns. A deterministic gate stores project facts and skips noisy questions.</p><small>brain_flow.py</small></li>
+      <li class="cols"><h3>Recall</h3><p>Hybrid search across Qdrant HNSW vectors and BM25 lexical scores, reranked by a cross-encoder.</p><small>the HippocampAI engine</small></li>
     </ul>
+  </div>
+</section>
+
+<section class="demo" id="demo" aria-labelledby="demo-title">
+  <div class="container">
+    <div class="demo__head cols heavy">
+      <div>
+        <h2 id="demo-title">Try the vault round-trip live</h2>
+        <p class="lead">Runs directly in your browser with Web Crypto (PBKDF2-HMAC-SHA256 + AES-GCM). The Python CLI writes <code>BV1:</code> Fernet vaults on disk.</p>
+      </div>
+      <div class="demo__cli">
+        <span class="label">Zero-Docker CLI equivalent</span>
+        <code>python demo_brainvault.py</code>
+      </div>
+    </div>
+
+    <div class="demo__grid cols">
+      <section class="panel" aria-labelledby="step1-h">
+        <header class="panel__bar">
+          <h3 id="step1-h">1. Agentic Remember Gate</h3>
+          <span class="badge" id="gate-count">4 stored · 2 skipped</span>
+        </header>
+        <form class="gate-form" id="gate-form">
+          <label class="visually-hidden" for="turn-input">Add chat statement or question</label>
+          <input id="turn-input" type="text" placeholder="Type a fact (e.g. 'Use Ollama with Qdrant') or a question...">
+          <button class="btn" type="submit">Evaluate</button>
+        </form>
+        <ul class="turn-list" id="turn-list" aria-live="polite"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="step2-h">
+        <header class="panel__bar">
+          <h3 id="step2-h">2. Encrypt &rarr; Wipe &rarr; Restore</h3>
+          <span class="badge" id="vault-status">Ready to encrypt</span>
+        </header>
+        <div class="vault-controls">
+          <div class="field">
+            <label for="passphrase-input">Vault passphrase</label>
+            <input id="passphrase-input" type="text" value="sandisk-vault-demo">
+          </div>
+          <div class="vault-btns">
+            <button class="btn" id="encrypt-btn" type="button">Encrypt to .enc</button>
+            <button class="btn btn--line" id="wipe-btn" type="button" disabled>Wipe memory</button>
+            <button class="btn btn--line" id="download-btn" type="button" disabled>Download .enc</button>
+          </div>
+          <pre class="cipher-box" id="cipher-box" tabindex="0">Click "Encrypt to .enc" to seal accepted memories.</pre>
+          <div class="field-row">
+            <label class="visually-hidden" for="restore-pass-input">Passphrase for restore</label>
+            <input id="restore-pass-input" type="text" value="sandisk-vault-demo" placeholder="Enter passphrase to restore...">
+            <button class="btn btn--line" id="wrong-key-btn" type="button" disabled>Test bad key</button>
+            <button class="btn" id="restore-btn" type="button" disabled>Restore vault</button>
+          </div>
+          <p class="restore-note" id="restore-note" aria-live="polite"></p>
+        </div>
+
+        <div class="recall-box">
+          <div class="panel__bar">
+            <h4>3. Post-Restore Recall</h4>
+            <div class="chips" role="group" aria-label="Sample queries">
+              <button class="chip" type="button" data-query="Qdrant and Redis">Qdrant &amp; Redis</button>
+              <button class="chip" type="button" data-query="Fernet USB storage">USB encryption</button>
+              <button class="chip" type="button" data-query="Ollama local model">Offline LLM</button>
+            </div>
+          </div>
+          <form class="gate-form" id="recall-form">
+            <label class="visually-hidden" for="recall-input">Recall query</label>
+            <input id="recall-input" type="text" value="How does BrainVault store Qdrant and USB memories offline?">
+            <button class="btn btn--line" type="submit">Recall</button>
+          </form>
+          <ul class="recall-list" id="recall-list" aria-live="polite"></ul>
+        </div>
+      </section>
+    </div>
   </div>
 </section>
 
@@ -79,17 +154,17 @@
     <section aria-labelledby="t-out">
       <h3 id="t-out">Export</h3>
       <ol>
-        <li>The API hands over every memory.</li>
-        <li>Fernet encrypts them from your password.</li>
-        <li>Timestamped files land on the drive.</li>
+        <li>The API or demo hands over every stored memory.</li>
+        <li>A random 16-byte salt + 480k-round PBKDF2 key seals Fernet ciphertext (<code>BV1:</code>).</li>
+        <li>Writes land atomically inside <code>BrainVault/exports/</code>.</li>
       </ol>
     </section>
     <section aria-labelledby="t-in">
       <h3 id="t-in">Restore</h3>
       <ol>
-        <li>The latest export is found.</li>
-        <li>It is decrypted to JSON.</li>
-        <li>Any running instance ingests it.</li>
+        <li>The latest <code>.enc</code> snapshot is discovered automatically.</li>
+        <li><code>BV1:</code> and legacy SHA-256 exports decrypt back to UTF-8 JSON.</li>
+        <li>Any HippocampAI instance ingests the restored memory graph.</li>
       </ol>
     </section>
   </div>
@@ -98,25 +173,42 @@
 <section class="start" id="start">
   <div class="container cols">
     <div class="start__text">
-      <h2 class="heavy">Store and recall in ten lines</h2>
-      <p class="lead">Install the package, then remember and recall.</p>
-      <a class="btn btn--line" href="https://github.com/boss477/HippocampAI#quick-start">Open the quick start</a>
+      <h2 class="heavy">Install &amp; run in 30 seconds</h2>
+      <p class="lead">Run the offline BrainVault demo from a fresh clone with two packages, or bring up the full Qdrant + Redis + Gradio stack.</p>
+      <div class="install-tabs" role="tablist" aria-label="Install paths">
+        <button class="tab is-active" type="button" role="tab" aria-selected="true" data-tab="demo-cli">30s Demo (No Docker)</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-tab="full-stack">Full Stack + Chat UI</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-tab="sdk-only">Engine SDK</button>
+      </div>
+      <div class="start__actions">
+        <button class="btn" id="copy-install-btn" type="button">Copy commands</button>
+        <a class="btn btn--line" href="https://github.com/boss477/HippocampAI#quick-start">Full quick start</a>
+      </div>
     </div>
     <figure>
-      <pre tabindex="0" aria-label="Install and first memory"><code>pip install "hippocampai[saas]"
-
-from hippocampai import MemoryClient
-
-client = MemoryClient()
-client.remember(
-    "I prefer working remotely on Tuesdays",
-    user_id="alice",
-    type="preference",
-)
-results = client.recall("work preferences", user_id="alice")
-print(results[0].memory.text)</code></pre>
-      <figcaption>From the repository README.</figcaption>
+      <pre tabindex="0" aria-label="Install commands"><code id="install-code">git clone https://github.com/boss477/HippocampAI.git
+cd HippocampAI
+python -m venv .venv && source .venv/bin/activate
+pip install cryptography requests
+python demo_brainvault.py
+# Or write straight to a USB drive:
+python demo_brainvault.py --vault-dir /Volumes/SANDISK/BrainVault</code></pre>
+      <figcaption id="install-caption">Zero-infrastructure CLI demo — tested on macOS, Linux, and Windows (use <code>D:\BrainVault</code>).</figcaption>
     </figure>
+  </div>
+</section>
+
+<section class="feedback" id="feedback">
+  <div class="container cols">
+    <div class="feedback__lead">
+      <h2 class="heavy">Open engineering problems</h2>
+      <p>Built cleanly enough to hack on, with a few rough edges where contributor feedback or PRs make an immediate difference.</p>
+    </div>
+    <ul class="feedback__list">
+      <li><strong>Cross-platform USB telemetry:</strong> <code>usb_health.py</code> uses <code>win32pdh</code> on Windows; adding <code>/proc/diskstats</code> (Linux) and <code>iostat</code> (macOS) readers would complete the health plot everywhere.</li>
+      <li><strong>KDF &amp; hardware keys:</strong> <code>BV1:</code> upgrades exports to salted PBKDF2-HMAC-SHA256; Argon2id or <code>age</code> hardware-key wrapping is open for design.</li>
+      <li><strong>MCP memory bridge:</strong> Serving restored BrainVault snapshots over MCP for Cursor, Claude Desktop, and Codex sessions.</li>
+    </ul>
   </div>
 </section>
 </main>
@@ -126,10 +218,12 @@ print(results[0].memory.text)</code></pre>
     <p>BrainVault, the agentic chat pipeline and the USB tools were built for the SanDisk Hackathon in Vellore, on the open-source <a class="link" href="https://github.com/rexdivakar/HippocampAI">HippocampAI engine by Rex Divakar</a> (Apache 2.0).</p>
     <ul>
       <li><a class="link" href="https://github.com/boss477/HippocampAI">Repository</a></li>
+      <li><a class="link" href="https://github.com/boss477/HippocampAI/issues">Open issues &amp; feedback</a></li>
       <li><a class="link" href="https://github.com/boss477/HippocampAI/tree/main/docs">Documentation</a></li>
       <li><a class="link" href="https://github.com/boss477/HippocampAI/blob/main/LICENSE">Licence</a></li>
     </ul>
   </div>
 </footer>
+<script src="demo.js" defer></script>
 </body>
 </html>

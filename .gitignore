@@ -217,17 +217,11 @@ frontend/.env.docker
 scripts/verify_postgres_docker.sh
 deploy.sh
 
-# Personal local tooling & USB memory scripts
-brain_flow.py
-chat_ui.py
-decrypt_usb_memory.py
-export_to_usb.py
+# Personal local tooling (keep locally, do not publish)
 import_books_to_hippocamp.py
 performance.py
-redis_chat_memory.py
-restore_from_usb.py
-usb_health.py
 rest
+BrainVault/
 
 # Local vector DB test data
 qdrant_local_test/

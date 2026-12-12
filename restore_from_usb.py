@@ -1,0 +1,121 @@
+"""Restore encrypted BrainVault USB exports into a running HippocampAI instance."""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+import requests
+
+from brainvault import (
+    DEFAULT_API_BASE,
+    ENV_API_BASE,
+    ENV_VAULT_DIR,
+    ENV_VAULT_PASSWORD,
+    decrypt_memories,
+    derive_legacy_fernet_key,
+    get_latest_export,
+)
+
+API_BASE = os.getenv(ENV_API_BASE, DEFAULT_API_BASE)
+USB_EXPORT_DIR = os.getenv(ENV_VAULT_DIR, str(Path.cwd() / "BrainVault" / "exports"))
+USER_ID = os.getenv("HIPPOCAMP_USER_ID", "demo-user")
+SESSION_ID = os.getenv("HIPPOCAMP_SESSION_ID", "default")
+
+
+def generate_key_from_password(password: str) -> bytes:
+    """Compatibility wrapper for legacy SHA-256 Fernet key derivation."""
+    return derive_legacy_fernet_key(password)
+
+
+def decrypt_file(file_path: str | Path, password: str) -> str:
+    """Decrypt a BV1 or legacy export file and return pretty JSON text."""
+    records = decrypt_memories(Path(file_path).read_bytes(), password=password)
+    return json.dumps(records, indent=2, ensure_ascii=False)
+
+
+def get_latest_enc_file(folder: str | Path) -> str:
+    """Return path to the newest .enc export file in the vault folder."""
+    return str(get_latest_export(folder))
+
+
+def restore_memories_from_json(
+    memories_data: list[dict[str, Any]],
+    api_base: str | None = None,
+    default_user_id: str | None = None,
+    default_session_id: str | None = None,
+) -> tuple[int, int]:
+    """Re-ingest decrypted memories via HippocampAI's /v1/memories:remember endpoint."""
+    if not isinstance(memories_data, list):
+        raise ValueError("Decrypted export is not a list of memories.")
+
+    base_url = (api_base or API_BASE).rstrip("/")
+    fallback_user = default_user_id or USER_ID
+    fallback_session = default_session_id or SESSION_ID
+    restored = 0
+    failed = 0
+
+    for item in memories_data:
+        memory = item.get("memory", item) if isinstance(item, dict) else None
+        if not isinstance(memory, dict):
+            failed += 1
+            continue
+
+        text = memory.get("text")
+        if not text:
+            failed += 1
+            continue
+
+        payload = {
+            "text": text,
+            "user_id": memory.get("user_id", fallback_user),
+            "session_id": memory.get("session_id", fallback_session),
+            "type": memory.get("type", "fact"),
+            "importance": memory.get("importance", 5),
+            "tags": memory.get("tags", []),
+            "ttl_days": 365,
+        }
+
+        try:
+            response = requests.post(f"{base_url}/v1/memories:remember", json=payload, timeout=30)
+            response.raise_for_status()
+            restored += 1
+        except Exception:
+            failed += 1
+
+    return restored, failed
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Restore latest BrainVault export into HippocampAI.")
+    parser.add_argument("--vault-dir", default=os.getenv(ENV_VAULT_DIR, USB_EXPORT_DIR))
+    parser.add_argument("--file", default=None, help="Specific .enc export file (defaults to latest).")
+    parser.add_argument("--api-url", default=API_BASE)
+    parser.add_argument("--user-id", default=USER_ID)
+    parser.add_argument("--session-id", default=SESSION_ID)
+    parser.add_argument("--password", default=os.getenv(ENV_VAULT_PASSWORD))
+    args = parser.parse_args()
+
+    password = args.password or getpass.getpass("Enter vault decryption password: ").strip()
+    target_file = args.file or get_latest_enc_file(args.vault_dir)
+    print(f"Latest encrypted file: {target_file}")
+
+    decrypted_json = decrypt_file(target_file, password)
+    data = json.loads(decrypted_json)
+
+    restored, failed = restore_memories_from_json(
+        data,
+        api_base=args.api_url,
+        default_user_id=args.user_id,
+        default_session_id=args.session_id,
+    )
+    print(f"Restored memories: {restored}")
+    print(f"Failed memories: {failed}")
+
+
+if __name__ == "__main__":
+    main()
