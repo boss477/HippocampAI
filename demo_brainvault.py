@@ -1,19 +1,13 @@
-"""Zero-infrastructure 30-second demo for HippocampAI BrainVault.
-
-Runs an end-to-end portable memory round-trip:
-1. Evaluates chat statements with the brain_flow remember gate.
-2. Encrypts accepted memories to a BrainVault .enc export (PBKDF2 + Fernet).
-3. Verifies wrong-passphrase rejection.
-4. Restores the vault into a clean target store (offline or live API).
-5. Recalls matching memories with keyword + importance scoring.
-"""
-
+"""Offline BrainVault round-trip demo with an opt-in live API sync."""
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 import re
+import secrets
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -80,11 +74,10 @@ def local_recall(
     top_k: int = 3,
     min_score: float = 0.2,
 ) -> list[dict[str, Any]]:
-    """Deterministic lightweight recall used in zero-infra offline demo mode."""
+    """Deterministic lexical recall used by the zero-infrastructure demo."""
     query_tokens = _tokenize(query)
     if not query_tokens:
         return []
-
     scored: list[dict[str, Any]] = []
     for item in memories:
         mem = item.get("memory", item)
@@ -93,17 +86,22 @@ def local_recall(
         overlap = len(query_tokens & mem_tokens)
         if overlap == 0:
             continue
-        lexical = overlap / max(len(query_tokens), 1)
+        lexical = overlap / len(query_tokens)
         importance_boost = float(mem.get("importance", 5)) / 10.0
         score = round(0.75 * lexical + 0.25 * importance_boost, 3)
         if score >= min_score and not text.strip().endswith("?"):
             scored.append({"memory": mem, "score": score})
-
     scored.sort(key=lambda x: x["score"], reverse=True)
     return scored[:top_k]
 
 
-def _remember_live(api_base: str, user_id: str, session_id: str, records: list[dict[str, Any]]) -> int:
+def _remember_live(
+    api_base: str,
+    user_id: str,
+    session_id: str,
+    records: list[dict[str, Any]],
+) -> int:
+    """Opt-in sync to a reachable HippocampAI API; not used by offline mode."""
     import requests
 
     stored = 0
@@ -117,8 +115,10 @@ def _remember_live(api_base: str, user_id: str, session_id: str, records: list[d
             "tags": mem.get("tags", []),
             "ttl_days": 365,
         }
-        resp = requests.post(f"{api_base.rstrip('/')}/v1/memories:remember", json=payload, timeout=15)
-        resp.raise_for_status()
+        response = requests.post(
+            f"{api_base.rstrip('/')}/v1/memories:remember", json=payload, timeout=15
+        )
+        response.raise_for_status()
         stored += 1
     return stored
 
@@ -131,10 +131,9 @@ def run_demo(
     query: str = "How does BrainVault store Qdrant and USB memories offline?",
     api_base: str | None = None,
 ) -> dict[str, Any]:
-    """Execute the full remember -> encrypt -> reject-bad-key -> restore -> recall cycle."""
+    """Run remember -> encrypt -> reject bad key -> restore -> local recall."""
     gated_turns = []
     accepted_records: list[dict[str, Any]] = []
-
     for turn in SAMPLE_TURNS:
         keep = should_store_memory(turn["text"])
         gated_turns.append({"text": turn["text"], "stored": keep})
@@ -150,9 +149,10 @@ def run_demo(
                 }
             )
 
-    export_path = write_encrypted_export(accepted_records, password=password, vault_dir=vault_dir)
+    export_path = write_encrypted_export(
+        accepted_records, password=password, vault_dir=vault_dir
+    )
     raw_bytes = export_path.read_bytes()
-
     wrong_key_rejected = False
     try:
         decrypt_memories(raw_bytes, password="definitely-wrong-passphrase")
@@ -161,13 +161,10 @@ def run_demo(
 
     latest_path = get_latest_export(vault_dir)
     restored_records = decrypt_memories(latest_path.read_bytes(), password=password)
-
     live_restored = 0
     if api_base:
         live_restored = _remember_live(api_base, user_id, session_id, restored_records)
-
     recalled = local_recall(restored_records, query=query, top_k=3)
-
     return {
         "user_id": user_id,
         "session_id": session_id,
@@ -176,7 +173,7 @@ def run_demo(
         "skipped_count": len(SAMPLE_TURNS) - len(accepted_records),
         "export_path": str(export_path),
         "export_bytes": len(raw_bytes),
-        "ciphertext_preview": raw_bytes.decode("utf-8")[:56] + "...",
+        "ciphertext_format": "BV1: salted PBKDF2-HMAC-SHA256 + Fernet",
         "wrong_key_rejected": wrong_key_rejected,
         "restored_count": len(restored_records),
         "live_api_restored": live_restored,
@@ -187,46 +184,64 @@ def run_demo(
 
 def _print_report(summary: dict[str, Any]) -> None:
     print("=" * 68)
-    print("HippocampAI BrainVault - Portable Memory Round-Trip Demo")
+    print("HippocampAI BrainVault - Offline Memory Round-Trip Demo")
     print("=" * 68)
-    print("\n1) Agentic Remember Gate (brain_flow rules)")
+    print("\n1) Local keyword remember gate")
     for item in summary["gated_turns"]:
         tag = "STORE" if item["stored"] else "SKIP "
-        print(f"   [{tag}] {item['text']}")
-
+        print(f" [{tag}] {item['text']}")
     print(
         f"\n2) Encrypted Vault Export ({summary['accepted_count']} stored, "
         f"{summary['skipped_count']} skipped)"
     )
-    print(f"   Path      : {summary['export_path']}")
-    print(f"   Size      : {summary['export_bytes']} bytes")
-    print(f"   Envelope  : {summary['ciphertext_preview']}")
-
-    print("\n3) Tamper / Wrong-Passphrase Check")
+    print(f" Path   : {summary['export_path']}")
+    print(f" Size   : {summary['export_bytes']} bytes")
+    print(f" Format : {summary['ciphertext_format']}")
+    print("\n3) Wrong-Passphrase Check")
     status = "PASS (InvalidToken raised)" if summary["wrong_key_rejected"] else "FAIL"
-    print(f"   Wrong key : {status}")
-
-    print(f"\n4) Cross-Device Restore -> Recall ({summary['restored_count']} memories loaded)")
+    print(f" Wrong key : {status}")
+    print(f"\n4) Restore -> Local Recall ({summary['restored_count']} memories loaded)")
     if summary["live_api_restored"]:
-        print(f"   Synced to : live HippocampAI API ({summary['live_api_restored']} records)")
-    print(f"   Query     : {summary['query']}")
+        print(f" Synced to : configured live API ({summary['live_api_restored']} records)")
+    print(f" Query : {summary['query']}")
     for idx, hit in enumerate(summary["recalled"], start=1):
-        print(f"   #{idx} [score={hit['score']:.3f}] {hit['memory']['text']}")
+        print(f" #{idx} [score={hit['score']:.3f}] {hit['memory']['text']}")
     print("")
 
 
+def _emit_summary(summary: dict[str, Any], as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(summary, indent=2))
+    else:
+        _print_report(summary)
+
+
+def _resolve_password(parser: argparse.ArgumentParser, persistent: bool) -> str:
+    """Never use a public fallback password for a persistent export."""
+    password = os.getenv(ENV_VAULT_PASSWORD)
+    if password:
+        return password
+    if not persistent:
+        return secrets.token_urlsafe(32)
+    if not sys.stdin.isatty():
+        parser.error(
+            f"A persistent vault requires {ENV_VAULT_PASSWORD} or an interactive passphrase prompt."
+        )
+    password = getpass.getpass("BrainVault passphrase: ")
+    if not password:
+        parser.error("The BrainVault passphrase must not be empty.")
+    return password
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run a self-contained HippocampAI BrainVault demo.")
+    parser = argparse.ArgumentParser(
+        description="Run the offline HippocampAI BrainVault round-trip demo."
+    )
     parser.add_argument(
         "--vault-dir",
         type=Path,
         default=None,
-        help="Target BrainVault directory (defaults to an isolated temp folder; e.g. D:\\BrainVault or /Volumes/SANDISK/BrainVault).",
-    )
-    parser.add_argument(
-        "--password",
-        default=os.getenv(ENV_VAULT_PASSWORD, "demo-passphrase-change-me"),
-        help=f"Vault passphrase (or set {ENV_VAULT_PASSWORD}).",
+        help="Persistent vault directory; omitted means an isolated temporary directory.",
     )
     parser.add_argument(
         "--query",
@@ -236,31 +251,27 @@ def main() -> None:
     parser.add_argument(
         "--api-url",
         default=os.getenv(ENV_API_BASE),
-        help=f"Optional live HippocampAI FastAPI URL (e.g. {DEFAULT_API_BASE}) to ingest restored memories.",
+        help=f"Optional live HippocampAI API URL (default: {DEFAULT_API_BASE}); sends restored records.",
     )
     parser.add_argument("--json", action="store_true", help="Print structured JSON output.")
     args = parser.parse_args()
 
+    password = _resolve_password(parser, persistent=args.vault_dir is not None)
     if args.vault_dir is None:
         with tempfile.TemporaryDirectory(prefix="brainvault-demo-") as tmp_dir:
             summary = run_demo(
-                vault_dir=Path(tmp_dir),
-                password=args.password,
-                query=args.query,
-                api_base=args.api_url,
+                vault_dir=Path(tmp_dir), password=password, query=args.query, api_base=args.api_url
             )
-    else:
-        summary = run_demo(
-            vault_dir=args.vault_dir,
-            password=args.password,
-            query=args.query,
-            api_base=args.api_url,
-        )
+            _emit_summary(summary, args.json)
+        return
 
-    if args.json:
-        print(json.dumps(summary, indent=2))
-    else:
-        _print_report(summary)
+    summary = run_demo(
+        vault_dir=args.vault_dir,
+        password=password,
+        query=args.query,
+        api_base=args.api_url,
+    )
+    _emit_summary(summary, args.json)
 
 
 if __name__ == "__main__":
