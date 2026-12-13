@@ -11,24 +11,36 @@ env:
   FORCE_COLOR: "1"
 
 jobs:
+  brainvault-offline-tests:
+    name: BrainVault offline tests (Python 3.11)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: Install only offline demo test dependencies
+        run: python -m pip install "pytest>=7.4,<8.0" "cryptography>=42.0,<47.0"
+      - name: Run BrainVault tests without backend conftest
+        run: python -m pytest --noconftest -q tests/test_brainvault_demo.py
+
   test:
     name: Test and Lint (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
         python-version: ["3.10", "3.11", "3.12"]
-
     steps:
       - name: Checkout repository
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955   # v4.3.0
-
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ matrix.python-version }}
-
       - name: Cache Python dependencies
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830       # v4.3.0
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cache/pip
@@ -36,55 +48,45 @@ jobs:
           key: ${{ runner.os }}-python-${{ matrix.python-version }}-${{ hashFiles('**/pyproject.toml') }}
           restore-keys: |
             ${{ runner.os }}-python-${{ matrix.python-version }}-
-        
       - name: Ruff lint
         run: pip install ruff && ruff check . --output-format=github
-
       - name: Ruff format (warn only)
         run: |
           if ! ruff format . --check; then
             echo "::warning ::Some files would be reformatted by Ruff"
           fi
-
       - name: Bandit Security Scan
         run: |
           pip install bandit
           if ! bandit -r src -lll; then
-            echo "::warning ::Bandit found potential security issues (review above)"
+            echo "::warning ::Bandit found potential issues (review above)"
           fi
 
   build:
     name: Build Package
     runs-on: ubuntu-latest
-    needs: [test]
-
+    needs: [test, brainvault-offline-tests]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955   # v4.3.0
-
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
-
       - name: Cache Python dependencies
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830       # v4.3.0
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-build-${{ hashFiles('**/pyproject.toml') }}
           restore-keys: |
             ${{ runner.os }}-pip-build-
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -e '.[dev,api]'
-
       - name: Install build tools
         run: pip install build twine
-
       - name: Build package
         run: python -m build
-
       - name: Validate build with Twine
         run: twine check dist/*
