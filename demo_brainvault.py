@@ -218,11 +218,11 @@ def _emit_summary(summary: dict[str, Any], as_json: bool) -> None:
 
 def _resolve_password(parser: argparse.ArgumentParser, persistent: bool) -> str:
     """Never use a public fallback password for a persistent export."""
+    if not persistent:
+        return secrets.token_urlsafe(32)
     password = os.getenv(ENV_VAULT_PASSWORD)
     if password:
         return password
-    if not persistent:
-        return secrets.token_urlsafe(32)
     if not sys.stdin.isatty():
         parser.error(
             f"A persistent vault requires {ENV_VAULT_PASSWORD} or an interactive passphrase prompt."
@@ -251,7 +251,7 @@ def main() -> None:
     parser.add_argument(
         "--api-url",
         default=os.getenv(ENV_API_BASE),
-        help=f"Optional live HippocampAI API URL (default: {DEFAULT_API_BASE}); sends restored records.",
+        help=f"Optional live HippocampAI API URL (e.g. {DEFAULT_API_BASE}); sends restored records.",
     )
     parser.add_argument("--json", action="store_true", help="Print structured JSON output.")
     args = parser.parse_args()

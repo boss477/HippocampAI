@@ -9,7 +9,9 @@ import sys
 import pytest
 from cryptography.fernet import Fernet, InvalidToken
 
+import demo_brainvault
 from brainvault import (
+    ENV_API_BASE,
     ENVELOPE_PREFIX,
     decrypt_memories,
     encrypt_memories,
@@ -18,6 +20,12 @@ from brainvault import (
     write_encrypted_export,
 )
 from demo_brainvault import SAMPLE_TURNS, local_recall, main, run_demo
+
+
+@pytest.fixture(autouse=True)
+def _no_ambient_api_url(monkeypatch) -> None:
+    """Keep the offline suite offline even when a live API URL is configured."""
+    monkeypatch.delenv(ENV_API_BASE, raising=False)
 
 
 def test_bv1_encrypt_decrypt_roundtrip_and_wrong_password() -> None:
@@ -113,6 +121,24 @@ def test_default_temporary_cli_needs_no_password_and_prints_json(
     assert summary["accepted_count"] == 4
     assert summary["skipped_count"] == 2
     assert "demo-passphrase-change-me" not in json.dumps(summary)
+
+
+def test_default_temporary_cli_ignores_configured_passphrase(monkeypatch, capsys) -> None:
+    secret = "real-persistent-vault-secret"
+    monkeypatch.setenv("BRAINVAULT_PASSWORD", secret)
+    monkeypatch.setattr(sys, "argv", ["demo_brainvault.py", "--json"])
+    used: list[str] = []
+
+    def recording_run_demo(**kwargs):
+        used.append(kwargs["password"])
+        return run_demo(**kwargs)
+
+    monkeypatch.setattr(demo_brainvault, "run_demo", recording_run_demo)
+    main()
+    main()
+    capsys.readouterr()
+    assert secret not in used
+    assert len(set(used)) == 2
 
 
 def test_write_encrypted_export_is_discoverable(tmp_path) -> None:
