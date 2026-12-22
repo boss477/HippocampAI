@@ -9,6 +9,9 @@ jobs:
   build:
     name: Build and analyze
     runs-on: ubuntu-latest
+    # Skip cleanly on forks and in repos where the Sonar/Tailscale secrets are not configured.
+    env:
+      HAS_SONAR: ${{ secrets.SONAR_TOKEN != '' && secrets.TS_OAUTH_CLIENT_ID != '' }}
 
     steps:
       - name: Checkout
@@ -18,7 +21,12 @@ jobs:
           # Shallow clones should be disabled for better analysis
           fetch-depth: 0
 
+      - name: Sonar not configured
+        if: env.HAS_SONAR != 'true'
+        run: echo "::notice ::SONAR_TOKEN / Tailscale secrets not set - skipping SonarQube scan."
+
       - name: Connect to Tailscale
+        if: env.HAS_SONAR == 'true'
         # tailscale/github-action@v4.1.0
         uses: tailscale/github-action@a392da0a182bba0e9613b6243ebd69529b1878aa
         with:
@@ -27,6 +35,7 @@ jobs:
           tags: tag:ci
 
       - name: SonarQube Scan
+        if: env.HAS_SONAR == 'true'
         # SonarSource/sonarqube-scan-action@v6
         uses: SonarSource/sonarqube-scan-action@fd88b7d7ccbaefd23d8f36f73b59db7a3d246602
         env:
