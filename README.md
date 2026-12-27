@@ -24,6 +24,8 @@ agentic chat pipeline, built on Rex Divakar's open-source HippocampAI memory eng
 > repository adds the hackathon modules described under
 > [Our Custom Features](#our-custom-features-sandisk--brainvault).
 
+![BM25 retrieved labeled evidence for 397 of 470 questions, hybrid for 394 and the offline demo for 300.](docs/images/oracle-retrieval.png)
+
 [Review a portable vault and reproduce the LongMemEval retrieval comparison](docs/brainvault-evaluation.md)
 
 ## About This Project
