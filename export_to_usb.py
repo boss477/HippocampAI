@@ -43,11 +43,22 @@ def export_memories_to_usb(
         raise ValueError(f"Set password argument or {ENV_VAULT_PASSWORD} environment variable.")
 
     base_url = (api_base or API_BASE).rstrip("/")
-    payload = {"user_id": resolved_user, "session_id": resolved_session}
+    # Fetch by owner only. The engine treats a session filter as an OR.
+    payload = {"user_id": resolved_user, "limit": 1001}
 
     response = requests.post(f"{base_url}/v1/memories:get", json=payload, timeout=30)
     response.raise_for_status()
-    memories = response.json()
+    rows = response.json()
+    if not isinstance(rows, list) or len(rows) >= payload["limit"]:
+        raise ValueError("Invalid or potentially truncated export. Check the API limit.")
+    memories = []
+    for row in rows:
+        if not isinstance(row, dict) or row.get("user_id") != resolved_user:
+            raise ValueError("Unexpected owner in export response.")
+        if row.get("session_id") == resolved_session:
+            memories.append(row)
+    if not memories:
+        raise ValueError("No memories found for that user and session.")
 
     export_path = write_encrypted_export(
         memories=memories,
