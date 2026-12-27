@@ -62,8 +62,8 @@ hippocampai-graph3d --graph-file data/knowledge_graph.json \
 Use `-o something.json` to write the raw view instead of a page. The viewer's
 **Open file** button (or dropping the file on the page) loads it.
 
-The HTML and JSON files contain memory text, plus the fact text, entity names
-and tags extracted from it. A `--graph-file` view made without `--with-memories`
+The HTML and JSON files contain memory text, the fact text and entity names
+extracted from it, and each memory's tags. A `--graph-file` view made without `--with-memories`
 leaves out the full memory text but still holds those facts, names and tags.
 Treat these files like the memories themselves.
 
