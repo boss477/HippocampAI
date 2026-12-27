@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install only offline demo test dependencies
-        run: python -m pip install "pytest>=7.4,<8.0" "cryptography>=42.0,<47.0" requests fastapi httpx
+        run: python -m pip install "pytest>=7.4,<8.0" "cryptography>=42.0,<47.0" requests fastapi httpx rank-bm25
       - name: Run BrainVault tests without backend conftest
         run: python -m pytest --noconftest -q tests/test_brainvault*.py
 
