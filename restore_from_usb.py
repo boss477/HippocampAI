@@ -20,6 +20,7 @@ from brainvault import (
     decrypt_memories,
     derive_legacy_fernet_key,
     get_latest_export,
+    write_encrypted_export,
 )
 
 API_BASE = os.getenv(ENV_API_BASE, DEFAULT_API_BASE)
@@ -109,7 +110,12 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="Inspect the decrypted export without sending memories to the API.")
     parser.add_argument("--inspect", action="store_true", help="Display plaintext records locally and exit")
     parser.add_argument("--only", type=int, action="append", help="One-based row to include (repeatable)")
+    parser.add_argument("--save-copy", type=Path, help="Write a new encrypted vault and exit")
+    parser.add_argument("--edit", type=int, help="Prompt for replacement text for a selected row")
+    parser.add_argument("--drop", type=int, action="append", default=[])
     args = parser.parse_args()
+    if (args.edit is not None or args.drop) and not args.save_copy:
+        parser.error("Changes require --save-copy")
 
     password = args.password or getpass.getpass("Enter vault decryption password: ").strip()
     target_file = args.file or get_latest_enc_file(args.vault_dir)
@@ -124,6 +130,25 @@ def main() -> None:
     if any(i < 1 or i > len(data) for i in indices):
         parser.error("Row outside snapshot")
     data = [data[i-1] for i in indices]
+    if args.save_copy:
+        from datetime import datetime, timezone
+        if args.inspect or args.dry_run or not set(args.drop).issubset(indices):
+            parser.error("Check save mode and selected rows")
+        if args.edit is not None:
+            if args.edit not in indices or args.edit in args.drop:
+                parser.error("Edit requires a retained row")
+            mem = record(data[indices.index(args.edit)])
+            replacement = getpass.getpass("Replacement text: ").strip()
+            if not mem or not replacement:
+                parser.error("A valid record and replacement are required")
+            mem["text"] = replacement
+            mem["updated_at"] = datetime.now(timezone.utc).isoformat()
+            mem["text_length"] = len(replacement)
+            for key in ("embedding", "vector", "token_count", "entities", "relationships", "facts"):
+                mem.pop(key, None)
+        kept = [item for i,item in zip(indices,data) if i not in args.drop]
+        print(write_encrypted_export(kept,password,args.save_copy))
+        return
     if args.inspect:
         for index, item in zip(indices, data):
             print(json.dumps({"row":index, "record":item}))
