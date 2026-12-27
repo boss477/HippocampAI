@@ -159,3 +159,13 @@ def classify_turn(text: str) -> str:
     if re.search(r"\b(prefer|remember|use|uses|run|runs|switched|deploy|keep)\b",line):
         return "store"
     return "review" if should_store_memory(line) else "skip"
+
+
+def vault_headers(url: str) -> dict[str,str]:
+    """Only send credentials to an explicitly pinned gateway."""
+    token = os.getenv("BRAINVAULT_TOKEN","")
+    if not token:
+        return {}
+    if url.rstrip("/") != os.environ.get("BRAINVAULT_GATEWAY","").rstrip("/"):
+        raise ValueError("Gateway URL does not match BRAINVAULT_GATEWAY")
+    return {"Authorization":"Bearer "+token}

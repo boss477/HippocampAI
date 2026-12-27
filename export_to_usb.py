@@ -10,6 +10,7 @@ from pathlib import Path
 import requests
 
 from brainvault import (
+    vault_headers,
     DEFAULT_API_BASE,
     ENV_API_BASE,
     ENV_VAULT_DIR,
@@ -46,8 +47,9 @@ def export_memories_to_usb(
     # Fetch by owner only. The engine treats a session filter as an OR.
     payload = {"user_id": resolved_user, "limit": 1001}
 
-    response = requests.post(f"{base_url}/v1/memories:get", json=payload, timeout=30)
-    response.raise_for_status()
+    response = requests.post(f"{base_url}/v1/memories:get", json=payload, headers=vault_headers(base_url), allow_redirects=False, timeout=30)
+    if response.status_code // 100 != 2:
+        raise ValueError("Unexpected API response")
     rows = response.json()
     if not isinstance(rows, list) or len(rows) >= payload["limit"]:
         raise ValueError("Invalid or potentially truncated export. Check the API limit.")

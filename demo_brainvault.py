@@ -15,6 +15,7 @@ from typing import Any
 from cryptography.fernet import InvalidToken
 
 from brainvault import (
+    vault_headers,
     DEFAULT_API_BASE,
     ENV_VAULT_PASSWORD,
     decrypt_memories,
@@ -120,9 +121,10 @@ def _remember_live(
             "ttl_days": 365,
         }
         response = requests.post(
-            f"{api_base.rstrip('/')}/v1/memories:remember", json=payload, timeout=15
+            f"{api_base.rstrip('/')}/v1/memories:remember", json=payload, headers=vault_headers(api_base), allow_redirects=False, timeout=15
         )
-        response.raise_for_status()
+        if response.status_code // 100 != 2:
+            raise ValueError("Unexpected API response")
         stored += 1
     return stored
 

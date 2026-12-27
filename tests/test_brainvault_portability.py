@@ -31,7 +31,8 @@ def test_export_scope(tmp_path, monkeypatch):
     from unittest.mock import Mock
     import export_to_usb as export
     rows = [{"user_id":"u", "session_id":sid, "text":sid} for sid in ["one","two"]]
-    response = Mock()
+    monkeypatch.delenv("BRAINVAULT_TOKEN",raising=False)
+    response = Mock(status_code=200)
     response.json.return_value = rows
     monkeypatch.setattr(export.requests, "post", Mock(return_value=response))
     def save():

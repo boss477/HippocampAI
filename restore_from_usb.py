@@ -13,6 +13,7 @@ import requests
 from cryptography.fernet import InvalidToken
 
 from brainvault import (
+    vault_headers,
     DEFAULT_API_BASE,
     ENV_API_BASE,
     ENV_VAULT_DIR,
@@ -90,8 +91,9 @@ def restore_memories_from_json(
         }
 
         try:
-            response = requests.post(f"{base_url}/v1/memories:remember", json=payload, timeout=30)
-            response.raise_for_status()
+            response = requests.post(f"{base_url}/v1/memories:remember", json=payload, headers=vault_headers(base_url), allow_redirects=False, timeout=30)
+            if response.status_code // 100 != 2:
+                raise ValueError("Unexpected API response")
             restored += 1
         except Exception:
             failed += 1
