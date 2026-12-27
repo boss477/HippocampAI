@@ -16,16 +16,33 @@ BM25 = runpy.run_path(
 )["BM25Retriever"]
 
 
-def retrieve(rows, query, mode):
+fuse = runpy.run_path(
+    str(Path(__file__).resolve().parents[1] / "src/hippocampai/retrieval/rrf.py")
+)["reciprocal_rank_fusion"]
+
+
+def retrieve(rows, query, mode, encoder=None):
     if mode == "none":
         return []
-    if mode == "bm25":
+    if mode in ("bm25", "hybrid"):
         index = BM25([row["text"] for row in rows], tokenizer=lambda x: sorted(_tokenize(x)))
-        return [i for i, score in index.search(query, 3) if score > 0]
+        sparse = [(i, s) for i, s in index.search(query, 60) if s > 0]
+        if mode == "bm25":
+            return [i for i, _ in sparse[:3]]
+        if encoder is None:
+            raise ValueError("Hybrid mode needs a sentence encoder")
+        vectors = encoder.encode(
+            [query] + [row["text"] for row in rows],
+            normalize_embeddings=True,
+            show_progress_bar=False,
+        )
+        scores = vectors[1:] @ vectors[0]
+        dense = sorted(enumerate(scores), key=lambda pair: -pair[1])
+        return [i for i, _ in fuse([sparse, dense])[:3]]
     return [h["memory"]["id"] for h in local_recall(rows, query)]
 
 
-def measure(cases, mode):
+def measure(cases, mode, encoder=None):
     hits = count = tokens = elapsed = skipped = 0
     for case in cases:
         turns = [t for session in case["haystack_sessions"] for t in session]
@@ -35,7 +52,7 @@ def measure(cases, mode):
             continue
         rows = [{"id": i, "text": t["content"]} for i, t in enumerate(turns)]
         start = time.perf_counter()
-        ids = retrieve(rows, case["question"], mode)
+        ids = retrieve(rows, case["question"], mode, encoder)
         elapsed += time.perf_counter() - start
         hits += bool(relevant.intersection(ids))
         count += 1
@@ -55,7 +72,17 @@ def measure(cases, mode):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("dataset", type=Path)
+    parser.add_argument(
+        "--encoder", help="Local sentence-transformers directory for hybrid retrieval"
+    )
+    parser.add_argument("--limit", type=int, help="Evaluate the first N questions")
     args = parser.parse_args()
     cases = json.loads(args.dataset.read_text("utf8"))
+    cases = cases[: args.limit]
     for mode in ["none", "demo", "bm25"]:
         print(json.dumps(measure(cases, mode)))
+    if args.encoder:
+        from sentence_transformers import SentenceTransformer
+
+        model = SentenceTransformer(str(Path(args.encoder).resolve()))
+        print(json.dumps(measure(cases, "hybrid", model)))
