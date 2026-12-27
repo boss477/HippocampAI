@@ -69,6 +69,8 @@ These are the hackathon-specific modules we built on top of HippocampAI — the 
 
 ### BrainVault — Encrypted USB Memory Vault
 
+![Export one session, encrypt the snapshot, inspect a copy locally and restore selected memories.](docs/images/vault-transfer.png)
+
 | Feature | Description |
 |---------|-------------|
 | **USB memory export** | Pull user/session memories from the HippocampAI API (`export_to_usb.py`) and write atomic timestamped `.enc` exports to any USB mount or folder (`--vault-dir` / `BRAINVAULT_DIR`) |
