@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -112,11 +113,18 @@ def write_encrypted_export(
     exports_dir = resolve_exports_dir(vault_dir)
     exports_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
-    target = exports_dir / f"memory_export_{stamp}.enc"
-    tmp_path = exports_dir / f".{target.name}.tmp"
     encrypted = encrypt_memories(memories, password)
-    tmp_path.write_bytes(encrypted)
-    os.replace(tmp_path, target)
+    tmp = tempfile.NamedTemporaryFile(dir=exports_dir, suffix=".tmp", delete=False)
+    tmp_path = Path(tmp.name)
+    target = exports_dir / f"memory_export_{stamp}_{tmp_path.stem}.enc"
+    try:
+        with tmp:
+            tmp.write(encrypted)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(tmp_path, target)
+    finally:
+        tmp_path.unlink(missing_ok=True)
     return target
 
 
