@@ -94,6 +94,15 @@ try:
 except ImportError as e:
     logger.warning(f"Could not load consolidation routes: {e}")
 
+# Include 3D memory graph routes
+try:
+    from hippocampai.api.graph_routes import router as graph_router
+
+    app.include_router(graph_router)
+    logger.info("Graph view routes registered successfully")
+except ImportError as e:
+    logger.warning(f"Could not load graph view routes: {e}")
+
 # Include dashboard routes
 try:
     from hippocampai.api.dashboard_routes import router as dashboard_router

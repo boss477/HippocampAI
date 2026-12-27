@@ -44,6 +44,7 @@ dependencies = [
     "tenacity>=8.2,<9.0",
     "python-json-logger>=3.0,<5.0",
     "PyYAML>=6.0,<7.0",
+    "networkx>=3.0,<4.0",
 ]
 
 [project.optional-dependencies]
@@ -142,6 +143,7 @@ docs = [
 [project.scripts]
 hippocampai = "hippocampai.cli.main:app"
 hippocampai-api = "hippocampai.api.app:run_server"
+hippocampai-graph3d = "hippocampai.graph.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/rexdivakar/HippocampAI"
@@ -155,7 +157,7 @@ where = ["src"]
 include = ["hippocampai*"]
 
 [tool.setuptools.package-data]
-hippocampai = ["py.typed", "**/*.typed"]
+hippocampai = ["py.typed", "**/*.typed", "graph/static/*"]
 
 [tool.black]
 line-length = 100

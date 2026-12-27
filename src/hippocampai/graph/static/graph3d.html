@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__PAGE_TITLE__</title>
+<style>
+  :root {
+    --bg: #070b14; --panel: rgba(15, 23, 42, 0.86); --line: rgba(148, 163, 184, 0.22);
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #60a5fa; --danger: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #graph { position: fixed; inset: 0; }
+  .panel { position: fixed; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; backdrop-filter: blur(8px); padding: 12px 14px; z-index: 5; }
+  #controls { top: 12px; left: 12px; width: 290px; max-height: calc(100% - 24px); overflow: auto; }
+  #details { top: 12px; right: 12px; width: 340px; max-height: calc(100% - 24px); overflow: auto; display: none; }
+  #legend { bottom: 12px; left: 12px; right: auto; max-width: 290px; display: none; }
+  #timeline { bottom: 12px; left: 320px; right: 12px; display: none; align-items: center; gap: 10px; }
+  #empty { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 4; pointer-events: none; }
+  #empty .card { pointer-events: auto; max-width: 460px; text-align: center; }
+  h1 { font-size: 15px; margin: 0 0 2px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; }
+  .sub { color: var(--muted); font-size: 12px; }
+  label.row { display: flex; align-items: center; gap: 6px; margin: 3px 0; cursor: pointer; }
+  .count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+  input[type=text], input[type=number], select { width: 100%; background: rgba(2, 6, 23, .7); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; }
+  button { background: rgba(96, 165, 250, .16); color: var(--text); border: 1px solid rgba(96, 165, 250, .45);
+    border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: rgba(96, 165, 250, .3); }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .inline { display: flex; gap: 6px; }
+  .kv { display: grid; grid-template-columns: 96px 1fr; gap: 3px 8px; margin: 8px 0; }
+  .kv div:nth-child(odd) { color: var(--muted); }
+  .text { white-space: pre-wrap; background: rgba(2, 6, 23, .55); border-radius: 8px; padding: 8px; margin: 6px 0; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); margin: 2px 4px 2px 0; font-size: 12px; }
+  ul.list { list-style: none; padding: 0; margin: 0; }
+  ul.list li { padding: 4px 6px; border-radius: 6px; cursor: pointer; display: flex; gap: 6px; align-items: baseline; }
+  ul.list li:hover { background: rgba(148, 163, 184, .14); }
+  ul.list .rel { color: var(--muted); font-size: 11px; flex: none; }
+  #timeline input[type=range] { flex: 1; }
+  #status { color: var(--muted); font-size: 12px; margin-top: 6px; min-height: 1em; }
+  #status.error { color: var(--danger); }
+  .drop { outline: 2px dashed var(--accent); outline-offset: -12px; }
+  .scene-tooltip { color: var(--text) !important; background: var(--panel); padding: 4px 8px; border-radius: 6px; max-width: 320px; }
+  @media (max-width: 760px) {
+    #controls { width: auto; right: 12px; max-height: 42%; }
+    #details { top: auto; bottom: 12px; left: 12px; width: auto; max-height: 45%; }
+    #legend { display: none !important; }
+    #timeline { left: 12px; bottom: auto; top: 44%; }
+  }
+</style>
+<!--FORCE_GRAPH_LIBRARY-->
+</head>
+<body>
+<div id="graph" aria-label="3D memory knowledge graph"></div>
+
+<div id="empty">
+  <div class="panel card">
+    <h1>HippocampAI memory graph</h1>
+    <p class="sub">Load a user's memories from a running HippocampAI API, or open a graph view file
+      made with <code>hippocampai-graph3d</code>. You can also drop a file anywhere on this page.</p>
+  </div>
+</div>
+
+<div id="controls" class="panel">
+  <h1>Memory graph</h1>
+  <div class="sub" id="summary">No graph loaded</div>
+
+  <h2>Load</h2>
+  <div class="inline">
+    <label for="userId" class="sub" style="align-self:center">User</label>
+    <input id="userId" type="text" placeholder="user id" autocomplete="off">
+    <button id="loadApi" title="Load from the HippocampAI API">Load</button>
+  </div>
+  <label class="row" style="margin-top:6px"><input id="rebuild" type="checkbox"> Rebuild from stored memories</label>
+  <div class="btns">
+    <button id="openFile">Open file…</button>
+    <input id="fileInput" type="file" accept=".json,application/json" hidden>
+  </div>
+  <div id="status" role="status"></div>
+
+  <h2>Find</h2>
+  <input id="search" type="text" placeholder="Search memories, people, facts…" autocomplete="off">
+  <ul class="list" id="searchResults"></ul>
+
+  <h2>Show</h2>
+  <div id="kindFilters"></div>
+  <h2>Links</h2>
+  <div id="relationFilters"></div>
+
+  <h2>Colour by</h2>
+  <select id="colorMode">
+    <option value="kind">Node kind</option>
+    <option value="community">Community (clusters)</option>
+    <option value="memory_type">Memory type</option>
+  </select>
+  <label class="row" style="margin-top:8px"><input id="particles" type="checkbox"> Animate link direction</label>
+  <label class="row"><input id="isolates" type="checkbox" checked> Show unlinked nodes</label>
+
+  <div class="btns">
+    <button id="fit" title="Fit everything in view (F)">Fit</button>
+    <button id="exportJson">Save view</button>
+    <button id="snapshot">Screenshot</button>
+  </div>
+</div>
+
+<div id="details" class="panel" aria-live="polite"></div>
+<div id="legend" class="panel"></div>
+<div id="timeline" class="panel">
+  <button id="play" title="Replay how the memory grew">Play</button>
+  <input id="timeSlider" type="range" min="0" max="0" value="0" aria-label="Show memories up to">
+  <span id="timeLabel" class="sub"></span>
+</div>
+
+<script>window.HIPPO_GRAPH = /*__GRAPH_DATA__*/null;</script>
+<script>
+(function () {
+  "use strict";
+
+  var KIND_COLORS = { memory: "#60a5fa", entity: "#34d399", fact: "#f472b6", topic: "#fbbf24" };
+  var KIND_NAMES = { memory: "Memories", entity: "People, places, things", fact: "Facts", topic: "Topics (tags)" };
+  var RELATION_COLORS = {
+    contradicts: "#ef4444", supersedes: "#a78bfa", similar_to: "#22d3ee", supports: "#f9a8d4",
+    part_of: "#fcd34d", caused_by: "#fb923c", leads_to: "#4ade80", related_to: "#94a3b8"
+  };
+  var TYPE_COLORS = { fact: "#60a5fa", preference: "#f472b6", goal: "#34d399", habit: "#fbbf24",
+    event: "#a78bfa", context: "#22d3ee" };
+  var COMMUNITY_COLORS = ["#60a5fa", "#34d399", "#f472b6", "#fbbf24", "#a78bfa", "#22d3ee", "#fb923c",
+    "#4ade80", "#f87171", "#e879f9", "#2dd4bf", "#facc15"];
+  var DIM = "rgba(100,116,139,0.18)";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = {
+    data: null, byId: {}, adj: {}, kinds: {}, relations: {}, colorMode: "kind",
+    selected: null, highlightNodes: new Set(), highlightLinks: new Set(),
+    timeCutoff: Infinity, timeStamps: [], showIsolates: true, playing: null, requestId: 0
+  };
+
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === "class") e.className = attrs[k]; else if (k === "style") e.style.cssText = attrs[k];
+      else e.setAttribute(k, attrs[k]);
+    });
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+  function escapeHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function setStatus(msg, isError) {
+    var s = $("status"); s.textContent = msg || ""; s.className = isError ? "error" : "";
+  }
+  function ts(v) { var t = v ? Date.parse(v) : NaN; return isNaN(t) ? null : t; }
+  function fmtDate(t) { return t == null ? "" : new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); }
+  function idOf(x) { return x && typeof x === "object" ? x.id : x; }
+
+  // ---------- graph ----------
+  var Graph = new ForceGraph3D($("graph"), { rendererConfig: { preserveDrawingBuffer: true, antialias: true } })
+    .backgroundColor("#070b14")
+    .showNavInfo(false)
+    .nodeId("id")
+    .nodeVal(function (n) { return n.val || 1; })
+    .nodeLabel(function (n) {
+      return "<b>" + escapeHtml(n.label) + "</b><br><span style='color:#94a3b8'>" +
+        escapeHtml(n.kind === "entity" && n.entity_type ? n.entity_type : n.kind) + "</span>";
+    })
+    .nodeColor(nodeColor)
+    .nodeOpacity(0.92)
+    .nodeResolution(14)
+    .nodeVisibility(nodeVisible)
+    .linkVisibility(linkVisible)
+    .linkColor(linkColor)
+    .linkWidth(function (l) { return state.highlightLinks.has(l) ? 1.6 : (l.relation === "contradicts" ? 0.9 : 0); })
+    .linkOpacity(0.55)
+    .linkDirectionalArrowLength(function (l) { return l.relation === "contradicts" || l.relation === "supersedes" ? 3 : 0; })
+    .linkDirectionalArrowRelPos(1)
+    .linkDirectionalParticles(0)
+    .linkDirectionalParticleWidth(1.6)
+    .onNodeClick(function (n) { select(n, true); })
+    .onBackgroundClick(function () { select(null); })
+    .onNodeHover(function (n) { $("graph").style.cursor = n ? "pointer" : null; });
+
+  function refreshStyles() {
+    Graph.nodeColor(Graph.nodeColor()).linkColor(Graph.linkColor()).linkWidth(Graph.linkWidth())
+      .nodeVisibility(Graph.nodeVisibility()).linkVisibility(Graph.linkVisibility());
+  }
+
+  function baseColor(n) {
+    if (state.colorMode === "community") return COMMUNITY_COLORS[(n.community || 0) % COMMUNITY_COLORS.length];
+    if (state.colorMode === "memory_type") {
+      return n.kind === "memory" ? (TYPE_COLORS[n.memory_type] || "#cbd5e1") : "rgba(148,163,184,0.55)";
+    }
+    return KIND_COLORS[n.kind] || "#cbd5e1";
+  }
+  function nodeColor(n) {
+    if (state.selected && !state.highlightNodes.has(n.id)) return DIM;
+    return baseColor(n);
+  }
+  function linkColor(l) {
+    if (state.selected && !state.highlightLinks.has(l)) return "rgba(100,116,139,0.08)";
+    return RELATION_COLORS[l.relation] || "#94a3b8";
+  }
+
+  function memoryVisible(n) {
+    var t = n._t;
+    return t == null || t <= state.timeCutoff;
+  }
+  function nodeVisible(n) {
+    if (!state.kinds[n.kind]) return false;
+    if (n.kind === "memory") {
+      if (!memoryVisible(n)) return false;
+    } else {
+      // A shared node appears once any memory that links to it is visible.
+      var mems = state.adj[n.id] || [];
+      var any = false;
+      for (var i = 0; i < mems.length; i++) {
+        var m = state.byId[mems[i].id];
+        if (m && m.kind === "memory" && state.kinds.memory && memoryVisible(m)) { any = true; break; }
+      }
+      if (!any && mems.some(function (x) { return state.byId[x.id] && state.byId[x.id].kind === "memory"; })) return false;
+    }
+    if (!state.showIsolates && !hasShownLink(n)) return false;
+    return true;
+  }
+  // A node counts as linked only through links the filters still show.
+  function hasShownLink(n) {
+    return (state.adj[n.id] || []).some(function (a) {
+      var other = state.byId[a.id];
+      return state.relations[a.link.relation] && other && state.kinds[other.kind];
+    });
+  }
+  function linkVisible(l) {
+    if (!state.relations[l.relation]) return false;
+    var s = state.byId[idOf(l.source)], t = state.byId[idOf(l.target)];
+    return !!(s && t && nodeVisible(s) && nodeVisible(t));
+  }
+
+  // ---------- data ----------
+  function validate(data) {
+    if (!data || typeof data !== "object" || !Array.isArray(data.nodes) || !Array.isArray(data.links)) {
+      throw new Error("This file isn't a HippocampAI graph view (it needs nodes and links).");
+    }
+    var ids = new Set();
+    data.nodes.forEach(function (n) {
+      if (!n || typeof n.id !== "string") throw new Error("A node has no id.");
+      ids.add(n.id);
+    });
+    data.links = data.links.filter(function (l) { return ids.has(idOf(l.source)) && ids.has(idOf(l.target)); });
+    return data;
+  }
+
+  function load(data, sourceLabel) {
+    data = validate(data);
+    state.data = data; state.byId = {}; state.adj = {}; state.selected = null;
+    state.highlightNodes = new Set(); state.highlightLinks = new Set();
+    data.nodes.forEach(function (n) {
+      n.kind = KIND_COLORS[n.kind] ? n.kind : "entity";
+      n.label = n.label || n.id;
+      n._t = n.kind === "memory" ? ts(n.created_at) : null;
+      state.byId[n.id] = n; state.adj[n.id] = [];
+    });
+    data.links.forEach(function (l) {
+      var s = idOf(l.source), t = idOf(l.target);
+      l.relation = l.relation || "related_to";
+      state.adj[s].push({ id: t, link: l, dir: "out" });
+      state.adj[t].push({ id: s, link: l, dir: "in" });
+    });
+
+    var kindCounts = {}, relCounts = {};
+    data.nodes.forEach(function (n) { kindCounts[n.kind] = (kindCounts[n.kind] || 0) + 1; });
+    data.links.forEach(function (l) { relCounts[l.relation] = (relCounts[l.relation] || 0) + 1; });
+    Object.keys(KIND_COLORS).forEach(function (k) { if (!(k in state.kinds)) state.kinds[k] = true; });
+    Object.keys(relCounts).forEach(function (r) { if (!(r in state.relations)) state.relations[r] = true; });
+    buildFilters(kindCounts, relCounts);
+
+    state.timeStamps = data.nodes.map(function (n) { return n._t; })
+      .filter(function (t) { return t != null; }).sort(function (a, b) { return a - b; });
+    setupTimeline();
+
+    var st = data.stats || {};
+    $("summary").textContent = (data.user_id ? "User " + data.user_id + " · " : "") +
+      data.nodes.length + " nodes · " + data.links.length + " links" +
+      (st.communities ? " · " + st.communities + " clusters" : "") +
+      (st.truncated ? " · capped" : "");
+    buildLegend(st);
+    $("empty").style.display = data.nodes.length ? "none" : "flex";
+    $("details").style.display = "none";
+    Graph.graphData({ nodes: data.nodes, links: data.links });
+    setStatus("Loaded " + (sourceLabel || "graph") + ".");
+    setTimeout(function () { Graph.zoomToFit(800, 60); }, 1600);
+  }
+
+  function buildFilters(kindCounts, relCounts) {
+    var kf = $("kindFilters"); kf.textContent = "";
+    Object.keys(KIND_COLORS).forEach(function (k) {
+      var row = el("label", { class: "row" });
+      var cb = el("input", { type: "checkbox" }); cb.checked = state.kinds[k];
+      cb.addEventListener("change", function () { state.kinds[k] = cb.checked; refreshStyles(); });
+      row.append(cb, el("span", { class: "dot", style: "background:" + KIND_COLORS[k] }), el("span", null, KIND_NAMES[k]),
+        el("span", { class: "count" }, kindCounts[k] || 0));
+      kf.append(row);
+    });
+    var rf = $("relationFilters"); rf.textContent = "";
+    Object.keys(relCounts).sort().forEach(function (r) {
+      var row = el("label", { class: "row" });
+      var cb = el("input", { type: "checkbox" }); cb.checked = state.relations[r];
+      cb.addEventListener("change", function () { state.relations[r] = cb.checked; refreshStyles(); });
+      row.append(cb, el("span", { class: "dot", style: "background:" + (RELATION_COLORS[r] || "#94a3b8") }),
+        el("span", null, r.replace(/_/g, " ")), el("span", { class: "count" }, relCounts[r]));
+      rf.append(row);
+    });
+  }
+
+  function buildLegend(st) {
+    var lg = $("legend"); lg.textContent = "";
+    lg.append(el("h1", null, "At a glance"));
+    var kv = el("div", { class: "kv" });
+    function add(k, v) { kv.append(el("div", null, k), el("div", null, v)); }
+    var bk = st.by_kind || {};
+    add("Memories", bk.memory != null ? bk.memory : "—");
+    add("Entities", bk.entity != null ? bk.entity : "—");
+    add("Facts", bk.fact != null ? bk.fact : "—");
+    add("Clusters", st.communities != null ? st.communities : "—");
+    if (st.contradictions) add("Conflicts", st.contradictions);
+    if (st.first_memory_at) add("Span", fmtDate(ts(st.first_memory_at)) + " – " + fmtDate(ts(st.last_memory_at)));
+    lg.append(kv);
+    if (st.top_entities && st.top_entities.length) {
+      lg.append(el("h2", null, "Most mentioned"));
+      var ul = el("ul", { class: "list" });
+      st.top_entities.slice(0, 6).forEach(function (e) {
+        var li = el("li"); li.append(el("span", null, e.label), el("span", { class: "count" }, e.mentions));
+        li.addEventListener("click", function () { var n = state.byId[e.id]; if (n) select(n, true); });
+        ul.append(li);
+      });
+      lg.append(ul);
+    }
+    lg.style.display = "block";
+  }
+
+  // ---------- timeline ----------
+  function setupTimeline() {
+    stopPlay();
+    var n = state.timeStamps.length, slider = $("timeSlider");
+    state.timeCutoff = Infinity;
+    if (n < 2) { $("timeline").style.display = "none"; return; }
+    slider.max = String(n - 1); slider.value = String(n - 1);
+    $("timeline").style.display = "flex";
+    updateTimeLabel();
+  }
+  function updateTimeLabel() {
+    var i = Number($("timeSlider").value), n = state.timeStamps.length;
+    state.timeCutoff = i >= n - 1 ? Infinity : state.timeStamps[i];
+    $("timeLabel").textContent = "Up to " + fmtDate(state.timeStamps[i]) + " · " + (i + 1) + " of " + n + " memories";
+  }
+  $("timeSlider").addEventListener("input", function () { stopPlay(); updateTimeLabel(); refreshStyles(); });
+  function stopPlay() { if (state.playing) { clearInterval(state.playing); state.playing = null; $("play").textContent = "Play"; } }
+  $("play").addEventListener("click", function () {
+    if (state.playing) return stopPlay();
+    var slider = $("timeSlider"), max = Number(slider.max);
+    if (Number(slider.value) >= max) slider.value = "0";
+    $("play").textContent = "Pause";
+    state.playing = setInterval(function () {
+      var v = Number(slider.value) + 1;
+      if (v > max) return stopPlay();
+      slider.value = String(v); updateTimeLabel(); refreshStyles();
+    }, Math.max(60, Math.min(600, 9000 / Math.max(1, max))));
+  });
+
+  // ---------- selection ----------
+  function select(node, fly) {
+    state.selected = node || null;
+    state.highlightNodes = new Set(); state.highlightLinks = new Set();
+    if (node) {
+      state.highlightNodes.add(node.id);
+      (state.adj[node.id] || []).forEach(function (a) { state.highlightNodes.add(a.id); state.highlightLinks.add(a.link); });
+      if (fly && node.x !== undefined) {
+        var dist = 70, r = Math.hypot(node.x, node.y, node.z) || 1, k = 1 + dist / r;
+        Graph.cameraPosition({ x: node.x * k, y: node.y * k, z: node.z * k }, node, 1200);
+      }
+    }
+    refreshStyles();
+    renderDetails(node);
+  }
+
+  function renderDetails(n) {
+    var d = $("details"); d.textContent = "";
+    if (!n) { d.style.display = "none"; return; }
+    d.style.display = "block";
+    var head = el("div", { style: "display:flex;align-items:center;gap:8px" });
+    head.append(el("span", { class: "dot", style: "background:" + baseColor(n) }),
+      el("h1", { style: "margin:0" }, n.kind === "memory" ? "Memory" : n.kind === "entity" ? (n.entity_type || "Entity") : n.kind === "fact" ? "Fact" : "Topic"));
+    var close = el("button", { style: "margin-left:auto", "aria-label": "Close" }, "×");
+    close.addEventListener("click", function () { select(null); });
+    head.append(close);
+    d.append(head);
+
+    if (n.text) d.append(el("div", { class: "text" }, n.text)); else d.append(el("div", { class: "text" }, n.label));
+    var kv = el("div", { class: "kv" });
+    function add(k, v) { if (v === undefined || v === null || v === "") return; kv.append(el("div", null, k), el("div", null, v)); }
+    if (n.kind === "memory") {
+      add("Type", n.memory_type); add("Importance", n.importance != null ? n.importance + " / 10" : null);
+      add("Confidence", n.confidence != null ? Math.round(n.confidence * 100) + "%" : null);
+      add("Created", n._t != null ? new Date(n._t).toLocaleString() : null);
+      add("Recalled", n.access_count != null ? n.access_count + " times" : null);
+    } else {
+      add("Mentioned in", n.mentions != null ? n.mentions + (n.mentions === 1 ? " memory" : " memories") : null);
+      if (n.kind === "fact") { add("Category", n.category); add("When", n.temporal); }
+      if (n.confidence != null) add("Confidence", Math.round(n.confidence * 100) + "%");
+    }
+    add("Links", (state.adj[n.id] || []).length);
+    add("Cluster", n.community != null ? "#" + (n.community + 1) : null);
+    d.append(kv);
+    if (n.tags && n.tags.length) {
+      var tags = el("div"); n.tags.forEach(function (t) { tags.append(el("span", { class: "chip" }, t)); }); d.append(tags);
+    }
+    var neighbours = (state.adj[n.id] || []).slice().sort(function (a, b) {
+      var ka = state.byId[a.id].kind, kb = state.byId[b.id].kind;
+      return ka === kb ? String(state.byId[a.id].label).localeCompare(state.byId[b.id].label) : ka.localeCompare(kb);
+    });
+    if (neighbours.length) {
+      d.append(el("h2", null, "Connected to"));
+      var ul = el("ul", { class: "list" });
+      neighbours.slice(0, 200).forEach(function (a) {
+        var m = state.byId[a.id], li = el("li");
+        li.append(el("span", { class: "dot", style: "background:" + baseColor(m) }),
+          el("span", { class: "rel" }, (a.dir === "out" ? "→ " : "← ") + a.link.relation.replace(/_/g, " ")),
+          el("span", null, m.label));
+        li.addEventListener("click", function () { select(m, true); });
+        ul.append(li);
+      });
+      d.append(ul);
+    }
+  }
+
+  // ---------- search ----------
+  $("search").addEventListener("input", function () {
+    var q = this.value.trim().toLowerCase(), ul = $("searchResults"); ul.textContent = "";
+    if (!q || !state.data) return;
+    var hits = state.data.nodes.filter(function (n) {
+      return String(n.label).toLowerCase().indexOf(q) >= 0 || (n.text && String(n.text).toLowerCase().indexOf(q) >= 0);
+    }).slice(0, 12);
+    if (!hits.length) { ul.append(el("li", { class: "sub" }, "No match")); return; }
+    hits.forEach(function (n) {
+      var li = el("li");
+      li.append(el("span", { class: "dot", style: "background:" + baseColor(n) }), el("span", null, n.label));
+      li.addEventListener("click", function () { select(n, true); });
+      ul.append(li);
+    });
+  });
+  $("search").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { var first = $("searchResults").querySelector("li"); if (first) first.click(); }
+  });
+
+  // ---------- controls ----------
+  $("colorMode").addEventListener("change", function () { state.colorMode = this.value; refreshStyles(); renderDetails(state.selected); });
+  $("particles").addEventListener("change", function () { Graph.linkDirectionalParticles(this.checked ? 2 : 0); });
+  $("isolates").addEventListener("change", function () { state.showIsolates = this.checked; refreshStyles(); });
+  $("fit").addEventListener("click", function () { Graph.zoomToFit(800, 60); });
+  document.addEventListener("keydown", function (e) {
+    if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key === "Escape") select(null);
+    if (e.key === "f" || e.key === "F") Graph.zoomToFit(800, 60);
+  });
+
+  function download(name, blob) {
+    var a = el("a", { href: URL.createObjectURL(blob), download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+  $("exportJson").addEventListener("click", function () {
+    if (!state.data) return setStatus("Nothing to save yet.", true);
+    var clean = {
+      version: state.data.version, generated_at: state.data.generated_at, user_id: state.data.user_id,
+      stats: state.data.stats,
+      nodes: state.data.nodes.map(function (n) {
+        var o = {}; Object.keys(n).forEach(function (k) {
+          if (k[0] !== "_" && ["x", "y", "z", "vx", "vy", "vz", "fx", "fy", "fz", "index", "__threeObj"].indexOf(k) < 0) o[k] = n[k];
+        }); return o;
+      }),
+      links: state.data.links.map(function (l) {
+        return { source: idOf(l.source), target: idOf(l.target), relation: l.relation, edge_type: l.edge_type, weight: l.weight };
+      })
+    };
+    download("memory-graph-" + (state.data.user_id || "view") + ".json",
+      new Blob([JSON.stringify(clean, null, 2)], { type: "application/json" }));
+  });
+  $("snapshot").addEventListener("click", function () {
+    Graph.renderer().domElement.toBlob(function (b) { if (b) download("memory-graph.png", b); });
+  });
+
+  // ---------- loading ----------
+  function readFile(file) {
+    if (!file) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try { state.requestId++; load(JSON.parse(r.result), file.name); } catch (err) { setStatus(err.message || String(err), true); }
+    };
+    r.onerror = function () { setStatus("Couldn't read that file.", true); };
+    r.readAsText(file);
+  }
+  $("openFile").addEventListener("click", function () { $("fileInput").click(); });
+  $("fileInput").addEventListener("change", function () { readFile(this.files[0]); this.value = ""; });
+  document.addEventListener("dragover", function (e) { e.preventDefault(); document.body.classList.add("drop"); });
+  document.addEventListener("dragleave", function (e) { if (!e.relatedTarget) document.body.classList.remove("drop"); });
+  document.addEventListener("drop", function (e) {
+    e.preventDefault(); document.body.classList.remove("drop");
+    readFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+  });
+
+  var params = new URLSearchParams(location.search);
+  var apiBase = params.get("api") || (location.protocol.indexOf("http") === 0 ? location.origin : "");
+
+  function loadFromApi() {
+    var uid = $("userId").value.trim();
+    if (!uid) return setStatus("Type a user id first.", true);
+    if (!apiBase) return setStatus("Open this page from the HippocampAI API (/graph3d) to load live data, or open a file.", true);
+    var url = new URL("/api/graph/view", apiBase);
+    url.searchParams.set("user_id", uid);
+    if (params.get("max_nodes")) url.searchParams.set("max_nodes", params.get("max_nodes"));
+    if ($("rebuild").checked) url.searchParams.set("rebuild", "true");
+    setStatus("Loading " + uid + "…");
+    var request = ++state.requestId;  // only the newest request may update the page
+    fetch(url.toString(), { headers: { Accept: "application/json" } }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error("The API answered " + r.status + (t ? ": " + t.slice(0, 200) : "")); });
+      return r.json();
+    }).then(function (data) {
+      if (request !== state.requestId) return;
+      load(data, "user " + uid);
+      var u = new URL(location.href); u.searchParams.set("user_id", uid); history.replaceState(null, "", u);
+    }).catch(function (err) { if (request === state.requestId) setStatus(err.message || String(err), true); });
+  }
+  $("loadApi").addEventListener("click", loadFromApi);
+  $("userId").addEventListener("keydown", function (e) { if (e.key === "Enter") loadFromApi(); });
+
+  if (window.HIPPO_GRAPH) {
+    try { load(window.HIPPO_GRAPH, "embedded graph"); } catch (err) { setStatus(err.message, true); }
+    if (window.HIPPO_GRAPH && window.HIPPO_GRAPH.user_id) $("userId").value = window.HIPPO_GRAPH.user_id;
+  } else if (params.get("user_id")) {
+    $("userId").value = params.get("user_id");
+    if (params.get("rebuild") === "true") $("rebuild").checked = true;
+    loadFromApi();
+  }
+  window.addEventListener("resize", function () { Graph.width(window.innerWidth).height(window.innerHeight); });
+  window.__hippoGraph = { graph: Graph, state: state, load: load, select: select };
+})();
+</script>
+</body>
+</html>

@@ -158,6 +158,7 @@ USB (BrainVault)        ──decrypt──▶ JSON memories           ──res
 | **Graph traversal retrieval** | Multi-hop recall via related entities (depth 1–2) |
 | **Memory clusters** | Detect densely connected memory groups |
 | **Graph view UI** | Interactive visualization in the React dashboard |
+| **3D memory graph** | Fly through one user's memories, entities, facts and topics in 3D, with clusters, conflicts and a growth timeline. Works offline. [Guide](docs/GRAPH_3D.md) |
 
 ### Intelligence & NLP
 
@@ -362,6 +363,15 @@ results = client.recall("work preferences", user_id="alice")
 print(results[0].memory.text)
 ```
 
+### 5. 3D memory knowledge graph
+
+```bash
+hippocampai-graph3d --demo --open          # fictional demo, no services needed
+hippocampai-api                            # then open http://127.0.0.1:8000/graph3d?user_id=alice
+```
+
+See the [3D Graph Guide](docs/GRAPH_3D.md) for snapshots, file imports and the view format.
+
 ---
 
 ## Tech Stack
@@ -389,6 +399,7 @@ print(results[0].memory.text)
 | Full feature deep-dive | [Features Guide](docs/FEATURES.md) |
 | Configuration options | [Configuration](docs/CONFIGURATION.md) |
 | SaaS deployment | [SaaS Guide](docs/SAAS_GUIDE.md) |
+| 3D memory knowledge graph | [3D Graph Guide](docs/GRAPH_3D.md) |
 | Full doc index (26 docs) | [Documentation Hub](docs/README.md) |
 
 ---
