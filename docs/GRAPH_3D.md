@@ -64,7 +64,8 @@ Use `-o something.json` to write the raw view instead of a page. The viewer's
 
 The HTML and JSON files contain memory text, the fact text and entity names
 extracted from it, and each memory's tags. A `--graph-file` view made without `--with-memories`
-leaves out the full memory text but still holds those facts, names and tags.
+leaves out the full memory text and each memory's own tag list, but still holds
+those facts and names, and the topic nodes, which are named after tags.
 Treat these files like the memories themselves.
 
 A file that holds several users needs `--user ID`, or `--all-users` to put
