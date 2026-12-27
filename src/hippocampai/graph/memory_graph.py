@@ -169,12 +169,20 @@ class MemoryGraph:
         if user_id:
             user_nodes = self._user_graphs.get(user_id, set())
             degrees = [
-                (node, len(list(self.graph.predecessors(node))) + len(list(self.graph.successors(node))))
+                (
+                    node,
+                    len(list(self.graph.predecessors(node)))
+                    + len(list(self.graph.successors(node))),
+                )
                 for node in user_nodes
             ]
         else:
             degrees = [
-                (node, len(list(self.graph.predecessors(node))) + len(list(self.graph.successors(node))))
+                (
+                    node,
+                    len(list(self.graph.predecessors(node)))
+                    + len(list(self.graph.successors(node))),
+                )
                 for node in self.graph.nodes()
             ]
 

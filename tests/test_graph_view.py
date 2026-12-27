@@ -361,3 +361,79 @@ def test_edges_between_shared_entities_need_a_common_memory(shared_graph):
     assert {"entity_person_sarah_chen", "entity_organization_google"} <= {
         n["id"] for n in view["nodes"]
     }
+
+
+def test_only_given_memories_hides_memories_missing_from_storage(shared_graph):
+    graph, alice, _ = shared_graph
+    still_stored = [m for m in alice if m.id != "a2"]  # a2 was deleted from storage
+    view = build_graph_view(graph, user_id="alice", memories=still_stored, only_given_memories=True)
+    ids = {n["id"] for n in view["nodes"]}
+    assert "a2" not in ids and "entity_person_sarah_chen" not in ids
+    assert {"a1", "a3"} <= ids
+
+
+def test_index_entry_pointing_at_another_users_node_is_ignored(shared_graph):
+    graph, alice, bob = shared_graph
+    graph._user_graphs["alice"].add("b1")  # stale or corrupted index entry
+    view = build_graph_view(graph, user_id="alice", memories=alice + bob)
+    assert "b1" not in {n["id"] for n in view["nodes"]}
+
+
+def test_cli_refuses_to_mix_users_unless_asked(tmp_path):
+    from hippocampai.graph.cli import main
+
+    jsonl = tmp_path / "two-users.jsonl"
+    jsonl.write_text(
+        "\n".join(
+            m.model_dump_json()
+            for m in [
+                _memory("m1", "I work at Google.", user="ann"),
+                _memory("m2", "Hi", user="ben"),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit, match="2 users"):
+        main(["--memories", str(jsonl), "-o", str(tmp_path / "x.json")])
+    assert main(["--memories", str(jsonl), "--user", "ann", "-o", str(tmp_path / "a.json")]) == 0
+    ann = json.loads((tmp_path / "a.json").read_text(encoding="utf-8"))
+    assert {n["id"] for n in ann["nodes"] if n["kind"] == "memory"} == {"m1"}
+    assert main(["--memories", str(jsonl), "--all-users", "-o", str(tmp_path / "all.json")]) == 0
+
+
+def test_cli_reads_the_exporters_gzipped_jsonl_with_header(tmp_path):
+    import gzip
+
+    from hippocampai.graph.cli import main
+
+    header = {"schema": "hippocampai-export", "version": "1.0", "exported_at": "2026-12-01"}
+    record = {
+        "id": "m9",
+        "text": "I live in Chennai.",
+        "user_id": "dee",
+        "type": "fact",
+        "importance": 6.0,
+        "confidence": 0.9,
+        "tags": ["home"],
+        "created_at": "2026-12-01T00:00:00+00:00",
+        "updated_at": "2026-12-01T00:00:00+00:00",
+        "metadata": {},
+        "vector": [0.1, 0.2],
+        "namespace": "default",
+    }
+    path = tmp_path / "export.jsonl.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write(json.dumps(header) + "\n" + json.dumps(record) + "\n")
+    out = tmp_path / "dee.json"
+    assert main(["--memories", str(path), "-o", str(out)]) == 0
+    view = json.loads(out.read_text(encoding="utf-8"))
+    assert view["user_id"] == "dee"
+    assert [n["text"] for n in view["nodes"] if n["kind"] == "memory"] == ["I live in Chennai."]
+
+
+def test_api_never_shows_memories_deleted_from_storage(api):
+    client, fake = api
+    fake._memories = [m for m in fake._memories if m.id != "a2"]
+    body = client.get("/api/graph/view", params={"user_id": "alice"}).json()
+    assert body["source"] == "live"
+    assert "a2" not in {n["id"] for n in body["nodes"]}

@@ -28,6 +28,7 @@ python -m hippocampai.graph.cli --demo --open
 ### 1. Live, from the API
 
 ```bash
+pip install -e ".[saas]"   # once: the API server's dependencies
 hippocampai-api            # serves on http://127.0.0.1:8000
 ```
 
@@ -61,7 +62,12 @@ hippocampai-graph3d --graph-file data/knowledge_graph.json \
 Use `-o something.json` to write the raw view instead of a page. The viewer's
 **Open file** button (or dropping the file on the page) loads it.
 
-The HTML and JSON files contain memory text. Treat them like the memories.
+The HTML and JSON files contain memory text (except a `--graph-file` view made
+without `--with-memories`, which has labels only). Treat them like the memories.
+
+A file that holds several users needs `--user ID`, or `--all-users` to put
+everyone in one view on purpose. `.gz` exports and the JSONL files from
+HippocampAI's own exporter both work.
 
 ## Using the viewer
 
@@ -81,7 +87,8 @@ supersede older ones; both have arrows.
 
 ## What a view contains
 
-`GET /api/graph/view` and `build_graph_view()` return:
+`build_graph_view()` returns this document. `GET /api/graph/view` returns the same
+and adds `source` (`live` or `rebuilt`):
 
 ```json
 {
@@ -106,8 +113,9 @@ supersede older ones; both have arrows.
 ```
 
 Query parameters: `user_id` (required), `max_nodes` (default 1500, up to
-5000), `memory_limit` (default 1000), `kinds` (for example `entity,topic`),
-`rebuild`.
+5000), `memory_limit` (default 1000, up to 5000), `kinds` (for example
+`entity,topic`), `rebuild`. The route only shows memories it just read from
+storage, so a memory that was deleted never appears from the in-memory graph.
 
 ### Privacy between users
 

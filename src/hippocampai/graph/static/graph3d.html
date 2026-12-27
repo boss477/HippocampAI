@@ -73,6 +73,7 @@
 
   <h2>Load</h2>
   <div class="inline">
+    <label for="userId" class="sub" style="align-self:center">User</label>
     <input id="userId" type="text" placeholder="user id" autocomplete="off">
     <button id="loadApi" title="Load from the HippocampAI API">Load</button>
   </div>
@@ -137,7 +138,7 @@
   var state = {
     data: null, byId: {}, adj: {}, kinds: {}, relations: {}, colorMode: "kind",
     selected: null, highlightNodes: new Set(), highlightLinks: new Set(),
-    timeCutoff: Infinity, timeStamps: [], showIsolates: true, playing: null
+    timeCutoff: Infinity, timeStamps: [], showIsolates: true, playing: null, requestId: 0
   };
 
   function el(tag, attrs, text) {
@@ -226,8 +227,15 @@
       }
       if (!any && mems.some(function (x) { return state.byId[x.id] && state.byId[x.id].kind === "memory"; })) return false;
     }
-    if (!state.showIsolates && !(state.adj[n.id] || []).length) return false;
+    if (!state.showIsolates && !hasShownLink(n)) return false;
     return true;
+  }
+  // A node counts as linked only through links the filters still show.
+  function hasShownLink(n) {
+    return (state.adj[n.id] || []).some(function (a) {
+      var other = state.byId[a.id];
+      return state.relations[a.link.relation] && other && state.kinds[other.kind];
+    });
   }
   function linkVisible(l) {
     if (!state.relations[l.relation]) return false;
@@ -339,6 +347,7 @@
 
   // ---------- timeline ----------
   function setupTimeline() {
+    stopPlay();
     var n = state.timeStamps.length, slider = $("timeSlider");
     state.timeCutoff = Infinity;
     if (n < 2) { $("timeline").style.display = "none"; return; }
@@ -492,7 +501,7 @@
     if (!file) return;
     var r = new FileReader();
     r.onload = function () {
-      try { load(JSON.parse(r.result), file.name); } catch (err) { setStatus(err.message || String(err), true); }
+      try { state.requestId++; load(JSON.parse(r.result), file.name); } catch (err) { setStatus(err.message || String(err), true); }
     };
     r.onerror = function () { setStatus("Couldn't read that file.", true); };
     r.readAsText(file);
@@ -518,13 +527,15 @@
     if (params.get("max_nodes")) url.searchParams.set("max_nodes", params.get("max_nodes"));
     if ($("rebuild").checked) url.searchParams.set("rebuild", "true");
     setStatus("Loading " + uid + "…");
+    var request = ++state.requestId;  // only the newest request may update the page
     fetch(url.toString(), { headers: { Accept: "application/json" } }).then(function (r) {
       if (!r.ok) return r.text().then(function (t) { throw new Error("The API answered " + r.status + (t ? ": " + t.slice(0, 200) : "")); });
       return r.json();
     }).then(function (data) {
+      if (request !== state.requestId) return;
       load(data, "user " + uid);
       var u = new URL(location.href); u.searchParams.set("user_id", uid); history.replaceState(null, "", u);
-    }).catch(function (err) { setStatus(err.message || String(err), true); });
+    }).catch(function (err) { if (request === state.requestId) setStatus(err.message || String(err), true); });
   }
   $("loadApi").addEventListener("click", loadFromApi);
   $("userId").addEventListener("keydown", function (e) { if (e.key === "Enter") loadFromApi(); });

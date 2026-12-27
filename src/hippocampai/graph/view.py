@@ -116,6 +116,7 @@ def build_graph_view(
     memories: Optional[Iterable["Memory"]] = None,
     max_nodes: int = 1500,
     include_kinds: Optional[Iterable[str]] = None,
+    only_given_memories: bool = False,
 ) -> dict[str, Any]:
     """Return a JSON-ready view of ``graph`` for the 3D viewer.
 
@@ -129,6 +130,9 @@ def build_graph_view(
             importance then recency; their neighbours are added until the cap.
         include_kinds: Node kinds to keep besides memories
             (``entity``, ``fact``, ``topic``). Default: all.
+        only_given_memories: Show only memories that are in ``memories``.
+            Use it when ``memories`` comes from storage, so a memory deleted
+            from storage but still in the in-memory graph is never shown.
 
     Returns:
         ``{"version", "generated_at", "user_id", "nodes", "links", "stats"}``.
@@ -144,9 +148,17 @@ def build_graph_view(
             by_id[memory.id] = memory
 
     if user_id is not None:
-        candidate_ids = {n for n in graph._user_graphs.get(user_id, set()) if n in G}
+        # Check the owner on the node itself too, so a stale or reused index
+        # entry can never pull in another user's memory.
+        candidate_ids = {
+            n
+            for n in graph._user_graphs.get(user_id, set())
+            if n in G and G.nodes[n].get("user_id", user_id) == user_id
+        }
     else:
         candidate_ids = {n for n, a in G.nodes(data=True) if _node_kind(a) == "memory"}
+    if only_given_memories:
+        candidate_ids &= set(by_id)
     memory_ids = sorted(
         candidate_ids,
         key=lambda n: _memory_sort_key(n, G.nodes[n], by_id.get(n)),
@@ -273,7 +285,10 @@ def build_graph_view(
         (n for n in nodes if n["kind"] == "entity"),
         key=lambda n: (-n.get("mentions", 0), n["label"]),
     )[:10]
-    dates = sorted(n["created_at"] for n in nodes if n["kind"] == "memory" and n.get("created_at"))
+    dates = sorted(
+        (n["created_at"] for n in nodes if n["kind"] == "memory" and n.get("created_at")),
+        key=_timestamp,
+    )
 
     return {
         "version": VIEW_FORMAT_VERSION,

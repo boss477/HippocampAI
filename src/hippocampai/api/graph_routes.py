@@ -90,6 +90,7 @@ def get_graph_view(
         memories=memories,
         max_nodes=max_nodes,
         include_kinds=include_kinds,
+        only_given_memories=True,
     )
     view["source"] = source
     return view
