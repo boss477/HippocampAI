@@ -474,3 +474,21 @@ summaries locally, newest first. It filters by report creation time, which
 can be much later than the market dates. Use only trusted local reports.
 The cutoff design draws on the dated knowledge tests in
 [GBrain](https://github.com/garrytan/gbrain).
+
+## Search versioned NexusRAG memories offline
+
+Set BRAINVAULT_PASSWORD in a private shell. With both checkouts alongside each
+other, run from NexusRAG and use a separate vault for evidence snapshots.
+
+    python -m app.memory.evidence memory.sqlite --owner alice | python ../HippocampAI/vault_evidence.py pack evidence --owner alice
+    python ../HippocampAI/vault_evidence.py find SNAPSHOT.enc --owner alice --query "vault location" --as-of 2026-12-20T00:00:00Z
+
+Use the printed filename in place of SNAPSHOT.enc. Only use trusted exports.
+The reader assumes the replacement record creation time is the revision time.
+It hides revisions created after the cutoff, quotes the strongest matching
+sentence, and flags distinct explicit values for the same topic. It requires
+at least half the distinct query terms. This is a lexical filter, not a truth
+check. Search output is plaintext. Keep source versions to preserve history.
+
+Design references include the original [HippocampAI provenance example](https://github.com/rexdivakar/HippocampAI/blob/main/examples/conflict_and_provenance_demo.py)
+and [NexusRAG sentence correction](https://github.com/boss477/NexusRAG/blob/main/app/agents/correction.py).
