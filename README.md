@@ -457,3 +457,20 @@ Our hackathon solution focused on bridging **explicit** and **agentic** memory â
 **Built at the SanDisk Hackathon, Vellore**
 
 *Sometimes you're just destined to win in a different place.*
+
+## Search a private research journal
+
+Pack a directory of paired research-note/v1 summaries and JSON reports in a
+dedicated vault. Use a separate directory from chat backups. The pack command
+prints the encrypted snapshot path. Substitute that path for SNAPSHOT.enc.
+
+    python research_vault.py pack reports private-research
+    python research_vault.py find SNAPSHOT.enc --symbol DEMO --exchange NSE --kind synthetic --as-of 2027-01-01T00:00:00Z
+
+Use --rule to require a particular strategy in each matching report.
+The command checks report hashes and summary fields when packing. It stores
+only summaries. Original files remain plaintext. Search prints matching
+summaries locally, newest first. It filters by report creation time, which
+can be much later than the market dates. Use only trusted local reports.
+The cutoff design draws on the dated knowledge tests in
+[GBrain](https://github.com/garrytan/gbrain).
