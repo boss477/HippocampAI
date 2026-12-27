@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import tempfile
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -146,3 +147,15 @@ def should_store_memory(text: str) -> bool:
     if not normalized or normalized.endswith("?"):
         return False
     return any(keyword in normalized for keyword in IMPORTANT_KEYWORDS)
+
+
+def classify_turn(text: str) -> str:
+    """Experimental triage. Review candidates require explicit human consent."""
+    line = text.strip().casefold()
+    if re.search(r"\b(password|secret|api key|token|pin|passphrase)\b", line):
+        return "review"
+    if not line or line.endswith("?") or re.match(r"^(what|why|how|when|where|who)\b",line):
+        return "skip"
+    if re.search(r"\b(prefer|remember|use|uses|run|runs|switched|deploy|keep)\b",line):
+        return "store"
+    return "review" if should_store_memory(line) else "skip"
