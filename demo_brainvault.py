@@ -94,7 +94,7 @@ def local_recall(
         importance_boost = float(mem.get("importance", 5)) / 10.0
         score = round(0.75 * lexical + 0.25 * importance_boost, 3)
         if score >= min_score and not text.strip().endswith("?"):
-            scored.append({"memory": mem, "score": score})
+            scored.append({"memory": mem, "score": score, "matched_terms":sorted(query_tokens & mem_tokens), "importance_boost":round(0.25 * importance_boost,3)})
     scored.sort(key=lambda x: x["score"], reverse=True)
     return scored[:top_k]
 
@@ -211,7 +211,8 @@ def _print_report(summary: dict[str, Any]) -> None:
     print(f" Query : {summary['query']}")
     for idx, hit in enumerate(summary["recalled"], start=1):
         print(f" #{idx} [score={hit['score']:.3f}] {hit['memory']['text']}")
-    print("")
+    # Show the evidence behind each result.
+        print("    matched " + ", ".join(hit["matched_terms"]))
 
 
 def _emit_summary(summary: dict[str, Any], as_json: bool) -> None:
