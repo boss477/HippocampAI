@@ -44,3 +44,25 @@ def test_export_scope(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="truncated"):
         save()
     assert len(list(tmp_path.rglob("*.enc"))) == 1
+
+
+def test_review_copy_preserves_source_and_selects_rows(tmp_path, monkeypatch, capsys):
+    import sys
+    import restore_from_usb as restore
+    rows = [{"text":"original"}, {"memory":{"text":"old","vector":[1]}}, {"text":"skip"}]
+    original = vault.write_encrypted_export(rows,"pass",tmp_path)
+    monkeypatch.setenv("BRAINVAULT_PASSWORD","pass")
+    monkeypatch.setattr(restore.requests,"post",lambda *a,**k: pytest.fail("network"))
+    monkeypatch.setattr(restore.getpass,"getpass",lambda *a:"corrected")
+    cli = ["restore","--file",str(original),"--only","1","--only","2"]
+    monkeypatch.setattr(sys,"argv",cli+["--save-copy",str(tmp_path/"copy"),"--edit","2","--drop","1"])
+    restore.main()
+    copy = vault.get_latest_export(tmp_path/"copy")
+    saved = vault.decrypt_memories(copy.read_bytes(),"pass")
+    assert len(saved)==1
+    assert saved[0]["memory"]["text"]=="corrected"
+    assert "vector" not in saved[0]["memory"]
+    assert vault.decrypt_memories(original.read_bytes(),"pass")==rows
+    monkeypatch.setattr(sys,"argv",cli+["--inspect"])
+    restore.main()
+    assert "skip" not in capsys.readouterr().out
