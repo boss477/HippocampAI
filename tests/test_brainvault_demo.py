@@ -160,3 +160,11 @@ def test_restore_dry_run_does_not_contact_api(tmp_path, monkeypatch, capsys) -> 
     output = capsys.readouterr().out
     assert "Restorable records: 1" in output
     assert "Invalid records: 1" in output
+
+
+def test_cli_requires_explicit_sync(monkeypatch, capsys):
+    monkeypatch.setenv(ENV_API_BASE, "https://example.invalid")
+    monkeypatch.setattr(sys, "argv", ["demo_brainvault.py", "--json"])
+    monkeypatch.setattr(demo_brainvault, "_remember_live", lambda *a: pytest.fail("unexpected sync"))
+    main()
+    assert json.loads(capsys.readouterr().out)["live_api_restored"] == 0

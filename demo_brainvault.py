@@ -16,7 +16,6 @@ from cryptography.fernet import InvalidToken
 
 from brainvault import (
     DEFAULT_API_BASE,
-    ENV_API_BASE,
     ENV_VAULT_PASSWORD,
     decrypt_memories,
     get_latest_export,
@@ -256,7 +255,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--api-url",
-        default=os.getenv(ENV_API_BASE),
+        default=None,
         help=f"Optional live HippocampAI API URL (e.g. {DEFAULT_API_BASE}); sends restored records.",
     )
     parser.add_argument("--json", action="store_true", help="Print structured JSON output.")
