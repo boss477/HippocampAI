@@ -64,8 +64,14 @@ SAMPLE_TURNS = [
 ]
 
 
+_COMMON_WORDS = frozenset({
+    "a", "an", "and", "are", "at", "for", "how", "in", "is", "of", "on",
+    "or", "the", "to", "was", "what", "where", "which", "who", "with",
+})
+
+
 def _tokenize(text: str) -> set[str]:
-    return set(re.findall(r"[a-z0-9]+", text.lower()))
+    return set(re.findall(r"[a-z0-9]+", text.lower())) - _COMMON_WORDS
 
 
 def local_recall(
