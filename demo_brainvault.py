@@ -18,7 +18,6 @@ from brainvault import (
     DEFAULT_API_BASE,
     ENV_VAULT_PASSWORD,
     decrypt_memories,
-    get_latest_export,
     should_store_memory,
     write_encrypted_export,
 )
@@ -160,12 +159,13 @@ def run_demo(
     raw_bytes = export_path.read_bytes()
     wrong_key_rejected = False
     try:
-        decrypt_memories(raw_bytes, password="definitely-wrong-passphrase")
+        decrypt_memories(raw_bytes, password=password + "-wrong")
     except InvalidToken:
         wrong_key_rejected = True
 
-    latest_path = get_latest_export(vault_dir)
-    restored_records = decrypt_memories(latest_path.read_bytes(), password=password)
+    restored_records = decrypt_memories(raw_bytes, password=password)
+    if restored_records != accepted_records:
+        raise ValueError("Restored records differ from the demo input.")
     live_restored = 0
     if api_base:
         live_restored = _remember_live(api_base, user_id, session_id, restored_records)
