@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import requests
+from cryptography.fernet import InvalidToken
 
 from brainvault import (
     DEFAULT_API_BASE,
@@ -43,6 +44,13 @@ def get_latest_enc_file(folder: str | Path) -> str:
     return str(get_latest_export(folder))
 
 
+def record(item):
+    mem = item.get("memory", item) if isinstance(item, dict) else None
+    if isinstance(mem, dict) and isinstance(mem.get("text"), str) and mem["text"].strip():
+        return mem
+    return None
+
+
 def restore_memories_from_json(
     memories_data: list[dict[str, Any]],
     api_base: str | None = None,
@@ -60,7 +68,7 @@ def restore_memories_from_json(
     failed = 0
 
     for item in memories_data:
-        memory = item.get("memory", item) if isinstance(item, dict) else None
+        memory = record(item)
         if not isinstance(memory, dict):
             failed += 1
             continue
@@ -105,15 +113,15 @@ def main() -> None:
     target_file = args.file or get_latest_enc_file(args.vault_dir)
     print(f"Latest encrypted file: {target_file}")
 
-    decrypted_json = decrypt_file(target_file, password)
-    data = json.loads(decrypted_json)
+    try:
+        data = decrypt_memories(Path(target_file).read_bytes(), password)
+    except (InvalidToken, ValueError, OSError):
+        parser.error("Cannot open snapshot. Check file, passphrase and format or select an earlier --file.")
 
     if args.dry_run:
         valid = sum(
             1 for item in data
-            if isinstance(item, dict)
-            and isinstance(item.get("memory", item), dict)
-            and item.get("memory", item).get("text")
+            if record(item)
         )
         print(f"Records: {len(data)}")
         print(f"Restorable records: {valid}")
@@ -128,6 +136,8 @@ def main() -> None:
     )
     print(f"Restored memories: {restored}")
     print(f"Failed memories: {failed}")
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
