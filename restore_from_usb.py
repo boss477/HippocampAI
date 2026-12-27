@@ -107,6 +107,8 @@ def main() -> None:
     parser.add_argument("--session-id", default=SESSION_ID)
     parser.add_argument("--password", default=os.getenv(ENV_VAULT_PASSWORD))
     parser.add_argument("--dry-run", action="store_true", help="Inspect the decrypted export without sending memories to the API.")
+    parser.add_argument("--inspect", action="store_true", help="Display plaintext records locally and exit")
+    parser.add_argument("--only", type=int, action="append", help="One-based row to include (repeatable)")
     args = parser.parse_args()
 
     password = args.password or getpass.getpass("Enter vault decryption password: ").strip()
@@ -118,6 +120,14 @@ def main() -> None:
     except (InvalidToken, ValueError, OSError):
         parser.error("Cannot open snapshot. Check file, passphrase and format or select an earlier --file.")
 
+    indices = list(dict.fromkeys(args.only or range(1, len(data)+1)))
+    if any(i < 1 or i > len(data) for i in indices):
+        parser.error("Row outside snapshot")
+    data = [data[i-1] for i in indices]
+    if args.inspect:
+        for index, item in zip(indices, data):
+            print(json.dumps({"row":index, "record":item}))
+        return
     if args.dry_run:
         valid = sum(
             1 for item in data
