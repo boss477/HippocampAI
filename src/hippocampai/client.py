@@ -609,47 +609,19 @@ class MemoryClient:
         must not break the remember() flow.
         """
         try:
-            # 1. Add memory node
-            metadata = {
-                "node_type": "memory",
-                "type": memory.type.value,
-                "created_at": memory.created_at.isoformat(),
-            }
-            self.graph.add_memory(memory.id, memory.user_id, metadata)
+            from hippocampai.graph.indexing import index_memory
 
-            # 2. Extract and add entities
-            entities = self.entity_recognizer.extract_entities(memory.text)
-            for entity in entities:
-                self.graph.add_entity(entity)
-                self.graph.link_memory_to_entity(
-                    memory.id, entity.entity_id, confidence=entity.confidence
-                )
-
-            # 3. Extract and add relationships between entities
-            relationships = self.entity_recognizer.extract_relationships(
-                memory.text, entities
+            counts = index_memory(
+                self.graph, memory, self.entity_recognizer, self.fact_extractor
             )
-            for rel in relationships:
-                self.graph.link_entities(rel)
 
-            # 4. Extract and add facts
-            facts = self.fact_extractor.extract_facts(memory.text, memory.id)
-            for fact in facts:
-                fact_id = f"fact_{hash(fact.fact) % 10**10}"
-                self.graph.add_fact(fact, fact_id=fact_id)
-                self.graph.link_memory_to_fact(memory.id, fact_id, confidence=fact.confidence)
-
-            # 5. Link memory to topics via tags
-            for tag in memory.tags:
-                self.graph.link_memory_to_topic(memory.id, tag)
-
-            # 6. Auto-persist if interval elapsed
+            # Auto-persist if interval elapsed
             self._maybe_persist_graph()
 
             logger.debug(
                 f"Knowledge graph updated for memory {memory.id}: "
-                f"{len(entities)} entities, {len(relationships)} relationships, "
-                f"{len(facts)} facts"
+                f"{counts['entities']} entities, {counts['relationships']} relationships, "
+                f"{counts['facts']} facts"
             )
         except Exception as e:
             logger.warning(f"Knowledge graph update failed for memory {memory.id}: {e}")
@@ -3761,7 +3733,9 @@ class MemoryClient:
             # Add facts
             for fact in facts:
                 try:
-                    fact_id = f"fact_{hash(fact.fact) % 10**10}"
+                    from hippocampai.graph.indexing import stable_fact_id
+
+                    fact_id = stable_fact_id(fact.fact)
                     self.graph.add_fact(fact, fact_id)
                     # Link memory to fact
                     self.graph.link_memory_to_fact(memory.id, fact_id)
