@@ -86,7 +86,7 @@ def main():
     search = actions.add_parser("find")
     search.add_argument("snapshot", type=Path)
     search.add_argument("--symbol", required=True, type=str.upper)
-    search.add_argument("--exchange", required=True, choices=["NSE", "BSE"])
+    search.add_argument("--exchange", required=True, choices=["NSE", "BSE","FX","CRYPTO"])
     search.add_argument("--kind", required=True, choices=["synthetic", "historical"])
     search.add_argument("--as-of", type=instant, required=True)
     search.add_argument("--rule")
