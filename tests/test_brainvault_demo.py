@@ -147,3 +147,16 @@ def test_write_encrypted_export_is_discoverable(tmp_path) -> None:
     latest = get_latest_export(tmp_path)
     assert latest == written
     assert local_recall(records, "USB drive", top_k=1)[0]["memory"]["text"] == records[0]["text"]
+
+
+def test_restore_dry_run_does_not_contact_api(tmp_path, monkeypatch, capsys) -> None:
+    import restore_from_usb
+
+    write_encrypted_export([{"text": "A memory"}, {"tags": []}], "secret", tmp_path)
+    monkeypatch.setenv("BRAINVAULT_PASSWORD", "secret")
+    monkeypatch.setattr(sys, "argv", ["restore_from_usb.py", "--vault-dir", str(tmp_path), "--dry-run"])
+    monkeypatch.setattr(restore_from_usb.requests, "post", lambda *args, **kwargs: pytest.fail("API called"))
+    restore_from_usb.main()
+    output = capsys.readouterr().out
+    assert "Restorable records: 1" in output
+    assert "Invalid records: 1" in output

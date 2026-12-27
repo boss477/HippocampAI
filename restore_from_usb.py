@@ -98,6 +98,7 @@ def main() -> None:
     parser.add_argument("--user-id", default=USER_ID)
     parser.add_argument("--session-id", default=SESSION_ID)
     parser.add_argument("--password", default=os.getenv(ENV_VAULT_PASSWORD))
+    parser.add_argument("--dry-run", action="store_true", help="Inspect the decrypted export without sending memories to the API.")
     args = parser.parse_args()
 
     password = args.password or getpass.getpass("Enter vault decryption password: ").strip()
@@ -106,6 +107,18 @@ def main() -> None:
 
     decrypted_json = decrypt_file(target_file, password)
     data = json.loads(decrypted_json)
+
+    if args.dry_run:
+        valid = sum(
+            1 for item in data
+            if isinstance(item, dict)
+            and isinstance(item.get("memory", item), dict)
+            and item.get("memory", item).get("text")
+        )
+        print(f"Records: {len(data)}")
+        print(f"Restorable records: {valid}")
+        print(f"Invalid records: {len(data) - valid}")
+        return
 
     restored, failed = restore_memories_from_json(
         data,
