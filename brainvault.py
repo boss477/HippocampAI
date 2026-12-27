@@ -6,8 +6,8 @@ import base64
 import hashlib
 import json
 import os
-import tempfile
 import re
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -154,18 +154,22 @@ def classify_turn(text: str) -> str:
     line = text.strip().casefold()
     if re.search(r"\b(password|secret|api key|token|pin|passphrase)\b", line):
         return "review"
-    if not line or line.endswith("?") or re.match(r"^(what|why|how|when|where|who)\b",line):
+    if not line or line.endswith("?") or re.match(r"^(what|why|how|when|where|who)\b", line):
         return "skip"
-    if re.search(r"\b(prefer|remember|use|uses|run|runs|switched|deploy|keep)\b",line):
+    if re.search(r"\b(prefer|remember|use|uses|run|runs|switched|deploy|keep)\b", line):
         return "store"
-    return "review" if should_store_memory(line) else "skip"
+    return (
+        "review"
+        if any(re.search(r"\b" + re.escape(word) + r"\b", line) for word in IMPORTANT_KEYWORDS)
+        else "skip"
+    )
 
 
-def vault_headers(url: str) -> dict[str,str]:
+def vault_headers(url: str) -> dict[str, str]:
     """Only send credentials to an explicitly pinned gateway."""
-    token = os.getenv("BRAINVAULT_TOKEN","")
+    token = os.getenv("BRAINVAULT_TOKEN", "")
     if not token:
         return {}
-    if url.rstrip("/") != os.environ.get("BRAINVAULT_GATEWAY","").rstrip("/"):
+    if url.rstrip("/") != os.environ.get("BRAINVAULT_GATEWAY", "").rstrip("/"):
         raise ValueError("Gateway URL does not match BRAINVAULT_GATEWAY")
-    return {"Authorization":"Bearer "+token}
+    return {"Authorization": "Bearer " + token}

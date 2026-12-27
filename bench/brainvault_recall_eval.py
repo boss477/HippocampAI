@@ -2,18 +2,26 @@
 
 This evaluates the demo's lexical retrieval, not the full HippocampAI engine.
 """
+
 from __future__ import annotations
 
 import json
 
 from demo_brainvault import local_recall
 
-
 MEMORIES = [
     {"id": "usb", "text": "BrainVault stores encrypted backups on a USB drive.", "importance": 8},
-    {"id": "search", "text": "Qdrant stores vectors for semantic memory retrieval.", "importance": 8},
+    {
+        "id": "search",
+        "text": "Qdrant stores vectors for semantic memory retrieval.",
+        "importance": 8,
+    },
     {"id": "chat", "text": "Redis stores recent chat turns for the assistant.", "importance": 7},
-    {"id": "offline", "text": "Ollama runs the language model locally without internet.", "importance": 7},
+    {
+        "id": "offline",
+        "text": "Ollama runs the language model locally without internet.",
+        "importance": 7,
+    },
 ]
 
 CASES = [

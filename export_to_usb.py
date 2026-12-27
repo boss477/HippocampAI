@@ -10,13 +10,13 @@ from pathlib import Path
 import requests
 
 from brainvault import (
-    vault_headers,
     DEFAULT_API_BASE,
     ENV_API_BASE,
     ENV_VAULT_DIR,
     ENV_VAULT_PASSWORD,
     decrypt_memories,
     derive_legacy_fernet_key,
+    vault_headers,
     write_encrypted_export,
 )
 
@@ -47,7 +47,13 @@ def export_memories_to_usb(
     # Fetch by owner only. The engine treats a session filter as an OR.
     payload = {"user_id": resolved_user, "limit": 1001}
 
-    response = requests.post(f"{base_url}/v1/memories:get", json=payload, headers=vault_headers(base_url), allow_redirects=False, timeout=30)
+    response = requests.post(
+        f"{base_url}/v1/memories:get",
+        json=payload,
+        headers=vault_headers(base_url),
+        allow_redirects=False,
+        timeout=30,
+    )
     if response.status_code // 100 != 2:
         raise ValueError("Unexpected API response")
     rows = response.json()
@@ -76,10 +82,16 @@ def decrypt_export_file(file_path: str | Path, password: str):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Export HippocampAI memories to BrainVault (.enc).")
+    parser = argparse.ArgumentParser(
+        description="Export HippocampAI memories to BrainVault (.enc)."
+    )
     parser.add_argument("--user-id", default=os.getenv("HIPPOCAMP_USER_ID", "demo-user"))
     parser.add_argument("--session-id", default=os.getenv("HIPPOCAMP_SESSION_ID", "default"))
-    parser.add_argument("--vault-dir", default=os.getenv(ENV_VAULT_DIR), help="USB mount or folder (e.g. D:\\BrainVault or /Volumes/SANDISK/BrainVault)")
+    parser.add_argument(
+        "--vault-dir",
+        default=os.getenv(ENV_VAULT_DIR),
+        help="USB mount or folder (e.g. D:\\BrainVault or /Volumes/SANDISK/BrainVault)",
+    )
     parser.add_argument("--api-url", default=API_BASE)
     parser.add_argument("--password", default=os.getenv(ENV_VAULT_PASSWORD))
     args = parser.parse_args()

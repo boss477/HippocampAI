@@ -13,7 +13,6 @@ import requests
 from cryptography.fernet import InvalidToken
 
 from brainvault import (
-    vault_headers,
     DEFAULT_API_BASE,
     ENV_API_BASE,
     ENV_VAULT_DIR,
@@ -21,6 +20,7 @@ from brainvault import (
     decrypt_memories,
     derive_legacy_fernet_key,
     get_latest_export,
+    vault_headers,
     write_encrypted_export,
 )
 
@@ -91,7 +91,13 @@ def restore_memories_from_json(
         }
 
         try:
-            response = requests.post(f"{base_url}/v1/memories:remember", json=payload, headers=vault_headers(base_url), allow_redirects=False, timeout=30)
+            response = requests.post(
+                f"{base_url}/v1/memories:remember",
+                json=payload,
+                headers=vault_headers(base_url),
+                allow_redirects=False,
+                timeout=30,
+            )
             if response.status_code // 100 != 2:
                 raise ValueError("Unexpected API response")
             restored += 1
@@ -102,16 +108,28 @@ def restore_memories_from_json(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Restore latest BrainVault export into HippocampAI.")
+    parser = argparse.ArgumentParser(
+        description="Restore latest BrainVault export into HippocampAI."
+    )
     parser.add_argument("--vault-dir", default=os.getenv(ENV_VAULT_DIR, USB_EXPORT_DIR))
-    parser.add_argument("--file", default=None, help="Specific .enc export file (defaults to latest).")
+    parser.add_argument(
+        "--file", default=None, help="Specific .enc export file (defaults to latest)."
+    )
     parser.add_argument("--api-url", default=API_BASE)
     parser.add_argument("--user-id", default=USER_ID)
     parser.add_argument("--session-id", default=SESSION_ID)
     parser.add_argument("--password", default=os.getenv(ENV_VAULT_PASSWORD))
-    parser.add_argument("--dry-run", action="store_true", help="Inspect the decrypted export without sending memories to the API.")
-    parser.add_argument("--inspect", action="store_true", help="Display plaintext records locally and exit")
-    parser.add_argument("--only", type=int, action="append", help="One-based row to include (repeatable)")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Inspect the decrypted export without sending memories to the API.",
+    )
+    parser.add_argument(
+        "--inspect", action="store_true", help="Display plaintext records locally and exit"
+    )
+    parser.add_argument(
+        "--only", type=int, action="append", help="One-based row to include (repeatable)"
+    )
     parser.add_argument("--save-copy", type=Path, help="Write a new encrypted vault and exit")
     parser.add_argument("--edit", type=int, help="Prompt for replacement text for a selected row")
     parser.add_argument("--drop", type=int, action="append", default=[])
@@ -126,14 +144,17 @@ def main() -> None:
     try:
         data = decrypt_memories(Path(target_file).read_bytes(), password)
     except (InvalidToken, ValueError, OSError):
-        parser.error("Cannot open snapshot. Check file, passphrase and format or select an earlier --file.")
+        parser.error(
+            "Cannot open snapshot. Check file, passphrase and format or select an earlier --file."
+        )
 
-    indices = list(dict.fromkeys(args.only or range(1, len(data)+1)))
+    indices = list(dict.fromkeys(args.only or range(1, len(data) + 1)))
     if any(i < 1 or i > len(data) for i in indices):
         parser.error("Row outside snapshot")
-    data = [data[i-1] for i in indices]
+    data = [data[i - 1] for i in indices]
     if args.save_copy:
         from datetime import datetime, timezone
+
         if args.inspect or args.dry_run or not set(args.drop).issubset(indices):
             parser.error("Check save mode and selected rows")
         if args.edit is not None:
@@ -148,18 +169,15 @@ def main() -> None:
             mem["text_length"] = len(replacement)
             for key in ("embedding", "vector", "token_count", "entities", "relationships", "facts"):
                 mem.pop(key, None)
-        kept = [item for i,item in zip(indices,data) if i not in args.drop]
-        print(write_encrypted_export(kept,password,args.save_copy))
+        kept = [item for i, item in zip(indices, data) if i not in args.drop]
+        print(write_encrypted_export(kept, password, args.save_copy))
         return
     if args.inspect:
         for index, item in zip(indices, data):
-            print(json.dumps({"row":index, "record":item}))
+            print(json.dumps({"row": index, "record": item}))
         return
     if args.dry_run:
-        valid = sum(
-            1 for item in data
-            if record(item)
-        )
+        valid = sum(1 for item in data if record(item))
         print(f"Records: {len(data)}")
         print(f"Restorable records: {valid}")
         print(f"Invalid records: {len(data) - valid}")

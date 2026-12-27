@@ -1,4 +1,5 @@
 """Offline BrainVault round-trip demo with an opt-in live API sync."""
+
 from __future__ import annotations
 
 import argparse
@@ -15,11 +16,11 @@ from typing import Any
 from cryptography.fernet import InvalidToken
 
 from brainvault import (
-    vault_headers,
     DEFAULT_API_BASE,
     ENV_VAULT_PASSWORD,
     decrypt_memories,
     should_store_memory,
+    vault_headers,
     write_encrypted_export,
 )
 
@@ -63,10 +64,30 @@ SAMPLE_TURNS = [
 ]
 
 
-_COMMON_WORDS = frozenset({
-    "a", "an", "and", "are", "at", "for", "how", "in", "is", "of", "on",
-    "or", "the", "to", "was", "what", "where", "which", "who", "with",
-})
+_COMMON_WORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "are",
+        "at",
+        "for",
+        "how",
+        "in",
+        "is",
+        "of",
+        "on",
+        "or",
+        "the",
+        "to",
+        "was",
+        "what",
+        "where",
+        "which",
+        "who",
+        "with",
+    }
+)
 
 
 def _tokenize(text: str) -> set[str]:
@@ -95,7 +116,14 @@ def local_recall(
         importance_boost = float(mem.get("importance", 5)) / 10.0
         score = round(0.75 * lexical + 0.25 * importance_boost, 3)
         if score >= min_score and not text.strip().endswith("?"):
-            scored.append({"memory": mem, "score": score, "matched_terms":sorted(query_tokens & mem_tokens), "importance_boost":round(0.25 * importance_boost,3)})
+            scored.append(
+                {
+                    "memory": mem,
+                    "score": score,
+                    "matched_terms": sorted(query_tokens & mem_tokens),
+                    "importance_boost": round(0.25 * importance_boost, 3),
+                }
+            )
     scored.sort(key=lambda x: x["score"], reverse=True)
     return scored[:top_k]
 
@@ -121,7 +149,11 @@ def _remember_live(
             "ttl_days": 365,
         }
         response = requests.post(
-            f"{api_base.rstrip('/')}/v1/memories:remember", json=payload, headers=vault_headers(api_base), allow_redirects=False, timeout=15
+            f"{api_base.rstrip('/')}/v1/memories:remember",
+            json=payload,
+            headers=vault_headers(api_base),
+            allow_redirects=False,
+            timeout=15,
         )
         if response.status_code // 100 != 2:
             raise ValueError("Unexpected API response")
@@ -155,9 +187,7 @@ def run_demo(
                 }
             )
 
-    export_path = write_encrypted_export(
-        accepted_records, password=password, vault_dir=vault_dir
-    )
+    export_path = write_encrypted_export(accepted_records, password=password, vault_dir=vault_dir)
     raw_bytes = export_path.read_bytes()
     wrong_key_rejected = False
     try:
@@ -213,7 +243,7 @@ def _print_report(summary: dict[str, Any]) -> None:
     print(f" Query : {summary['query']}")
     for idx, hit in enumerate(summary["recalled"], start=1):
         print(f" #{idx} [score={hit['score']:.3f}] {hit['memory']['text']}")
-    # Show the evidence behind each result.
+        # Show the evidence behind each result.
         print("    matched " + ", ".join(hit["matched_terms"]))
 
 

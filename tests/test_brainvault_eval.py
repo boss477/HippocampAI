@@ -17,8 +17,14 @@ def test_unrelated_query_does_not_match_only_common_words():
 
 def test_candidate_selection_against_keyword_gate():
     from brainvault import classify_turn, should_store_memory
-    cases = [("I prefer offline inference", "store"), ("What AI model", "skip"),
-             ("My USB password is private","review"), ("It rained today","skip"),
-             ("We switched to SQLite","store"), ("A project idea","review")]
-    assert all(classify_turn(text)==label for text,label in cases)
-    assert any(should_store_memory(text) != (label=="store") for text,label in cases)
+
+    cases = [
+        ("I prefer offline inference", "store"),
+        ("What AI model", "skip"),
+        ("My USB password is private", "review"),
+        ("It rained today", "skip"),
+        ("We switched to SQLite", "store"),
+        ("A project idea", "review"),
+    ]
+    assert all(classify_turn(text) == label for text, label in cases)
+    assert any(should_store_memory(text) != (label == "store") for text, label in cases)

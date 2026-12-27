@@ -1,4 +1,5 @@
 """Focused tests for BrainVault encryption and the offline demo contract."""
+
 from __future__ import annotations
 
 import base64
@@ -110,9 +111,7 @@ def test_persistent_cli_uses_environment_secret_without_printing_it(
     assert get_latest_export(tmp_path).exists()
 
 
-def test_default_temporary_cli_needs_no_password_and_prints_json(
-    monkeypatch, capsys
-) -> None:
+def test_default_temporary_cli_needs_no_password_and_prints_json(monkeypatch, capsys) -> None:
     monkeypatch.delenv("BRAINVAULT_PASSWORD", raising=False)
     monkeypatch.setattr(sys, "argv", ["demo_brainvault.py", "--json"])
 
@@ -154,8 +153,12 @@ def test_restore_dry_run_does_not_contact_api(tmp_path, monkeypatch, capsys) -> 
 
     write_encrypted_export([{"text": "A memory"}, {"tags": []}], "secret", tmp_path)
     monkeypatch.setenv("BRAINVAULT_PASSWORD", "secret")
-    monkeypatch.setattr(sys, "argv", ["restore_from_usb.py", "--vault-dir", str(tmp_path), "--dry-run"])
-    monkeypatch.setattr(restore_from_usb.requests, "post", lambda *args, **kwargs: pytest.fail("API called"))
+    monkeypatch.setattr(
+        sys, "argv", ["restore_from_usb.py", "--vault-dir", str(tmp_path), "--dry-run"]
+    )
+    monkeypatch.setattr(
+        restore_from_usb.requests, "post", lambda *args, **kwargs: pytest.fail("API called")
+    )
     restore_from_usb.main()
     output = capsys.readouterr().out
     assert "Restorable records: 1" in output
@@ -165,6 +168,8 @@ def test_restore_dry_run_does_not_contact_api(tmp_path, monkeypatch, capsys) -> 
 def test_cli_requires_explicit_sync(monkeypatch, capsys):
     monkeypatch.setenv(ENV_API_BASE, "https://example.invalid")
     monkeypatch.setattr(sys, "argv", ["demo_brainvault.py", "--json"])
-    monkeypatch.setattr(demo_brainvault, "_remember_live", lambda *a: pytest.fail("unexpected sync"))
+    monkeypatch.setattr(
+        demo_brainvault, "_remember_live", lambda *a: pytest.fail("unexpected sync")
+    )
     main()
     assert json.loads(capsys.readouterr().out)["live_api_restored"] == 0
