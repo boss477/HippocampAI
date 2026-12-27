@@ -12,6 +12,9 @@ recursive-include src *.py
 # Include type stubs if any
 recursive-include src *.pyi
 
+# The 3D memory graph viewer page and its bundled library
+recursive-include src/hippocampai/graph/static *
+
 # Exclude compiled Python files
 global-exclude *.pyc
 global-exclude *.pyo
