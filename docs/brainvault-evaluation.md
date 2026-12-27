@@ -72,3 +72,22 @@ Oracle supplies relevant sessions. Timings depend on hardware. Words approximate
 context size. Generated answer quality, billed tokens and full hybrid search remain
 unmeasured. The selection experiment is a separate rule-based test and leaves the
 existing demo gate active.
+
+## Dense and sparse retrieval comparison
+
+Install sentence-transformers and add --encoder PATH to the benchmark command.
+Use a local all-MiniLM-L6-v2 snapshot. The comparison adds cosine similarity
+on normalized embeddings and combines its ranking with BM25 using the repository's
+reciprocal rank fusion function. Use --limit 50 for a short smoke test.
+
+| Method | Oracle hits at 3 | Mean ms per question | Mean context words |
+| --- | ---: | ---: | ---: |
+| Demo | 300 / 470 | 1.309 | 682.3 |
+| BM25 | 397 / 470 | 2.333 | 351.5 |
+| BM25 plus MiniLM | 394 / 470 | 93.216 | 380.1 |
+
+This second run used snapshot 1110a243fdf4706b3f48f1d95db1a4f5529b4d41.
+Each question rebuilds its index and re-encodes all supplied turns. Model loading
+is excluded. BM25 found evidence for three more questions and used less time
+in this run. The difference in hits is small. This experiment measures retrieval
+components in isolation and does not exercise the live Qdrant or reranking service.
