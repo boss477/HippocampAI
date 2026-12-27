@@ -24,6 +24,8 @@ agentic chat pipeline, built on Rex Divakar's open-source HippocampAI memory eng
 > repository adds the hackathon modules described under
 > [Our Custom Features](#our-custom-features-sandisk--brainvault).
 
+[Review a portable vault and reproduce the LongMemEval retrieval comparison](docs/brainvault-evaluation.md)
+
 ## About This Project
 
 **HippocampAI** is an agentic memory system that gives AI assistants persistent, human-like recall across sessions — inspired by how the brain's hippocampus stores and retrieves experience.
