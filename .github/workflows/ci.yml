@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["*"]
+    branches: ["**"]
   pull_request:
     branches: ["main"]
 
@@ -22,9 +22,9 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install only offline demo test dependencies
-        run: python -m pip install "pytest>=7.4,<8.0" "cryptography>=42.0,<47.0"
+        run: python -m pip install "pytest>=7.4,<8.0" "cryptography>=42.0,<47.0" requests fastapi httpx
       - name: Run BrainVault tests without backend conftest
-        run: python -m pytest --noconftest -q tests/test_brainvault_demo.py
+        run: python -m pytest --noconftest -q tests/test_brainvault*.py
 
   test:
     name: Test and Lint (Python ${{ matrix.python-version }})
